@@ -1,0 +1,13 @@
+-- Golden feature r10-startup: startup phases come from bare name lines in
+-- @schedule (SPEC §7.2); the bootstrap requires the file list of each phase
+-- in (path, line) order and runs PreStartup -> Startup -> PostStartup -> Ready
+-- once (SPEC §11 entry points).
+@schedule
+PreStartup
+Startup
+PostStartup
+Ready
+
+on Ready() {
+  emit Tick { id = 99 } to all
+}

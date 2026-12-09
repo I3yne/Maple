@@ -361,7 +361,7 @@ on change Health(e, v) { … }         -- only on explicit set (Q5, §3)
 on remove Health(e) { … }            -- before removal; delete flag exposed as third arg in generated code
 ```
 
-- Maps to `world:set(Comp, jecs.OnAdd|OnChange|OnRemove, fn)` (Q5 run; one hook per component per event in jecs — **if a second `on add Health` appears, compile error** `MAPLE05xx duplicate hook` [designed here]; use `observe` or signals for multi-subscriber needs).
+- Maps to `world:added(Comp, fn)` / `world:removed(Comp, fn)` / `world:changed(Comp, fn)` (Q5/Q9 run — `world:changed` is the multi-listener signal API and also wires listeners registered after the component already has values; a raw `world:set(Comp, jecs.OnChange, fn)` only wires when registered before the component record exists (M3 run evidence; spike beats the first draft of this line). **If a second `on add Health` appears, compile error** `MAPLE05xx duplicate hook` [designed here]; use `observe` for multi-subscriber needs).
 - Signature: `(e, value)` for add/change; `(e)` for remove, with `delete: boolean?` available as a third parameter [designed here, matches Q5].
 - Hooks must not perform structural changes (Q5: jecs warns/guards; `how_to/110_hooks` — use deferred work). Maple documents this and generates a debug-mode warning when a hook body contains `set/add/remove/despawn` on another entity? **No** — too clever for Round 1: documented only [designed here].
 

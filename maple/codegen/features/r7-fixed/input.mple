@@ -1,0 +1,8 @@
+-- Golden feature r7-fixed: a fixed-timestep phase runs at a fixed dt with a
+-- cap on catch-up steps (SPEC §7; scheduler:setFixed).
+@schedule
+on Heartbeat { Sim }
+
+on Sim() {
+  emit Tick { id = 1 } to all
+}

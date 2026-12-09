@@ -1,0 +1,17 @@
+-- Golden feature r6-instance: instance bindings (O-07) — the Instance lives in
+-- the built-in InstanceRef component (D010); `@linked` reaches an Instance
+-- from an entity field. Round 1: lookup-or-create only, never id tables.
+@world {
+  Holder: component { },
+}
+
+@linked Part on holder.Base @collection tag Y
+
+@schedule
+on Heartbeat { Update }
+
+on Update() {
+  for e in query Holder {
+    -- reads e.Base (an Instance) via InstanceRef
+  }
+}

@@ -1,0 +1,17 @@
+-- Golden feature r11-events: `event Name { fields }` declarations and
+-- `emit … to all` write into the double buffer; `for ev in events Name` keeps
+-- its own cursor (O-08).
+@schedule
+event Damage { amount: number }
+
+on Heartbeat { Update }
+
+on Heartbeat() {
+  -- home schedule: buffers rotate at this event's tick end
+}
+
+on Update() {
+  for ev in events Damage {
+    -- consumes each buffered Damage exactly once
+  }
+}

@@ -1,0 +1,13 @@
+-- Golden feature r8-exclusivity: `relation Parent @exclusive` maps to
+-- jecs.Exclusive (Q6 run): a second target replaces the previous pair.
+@world {
+  relation Parent @exclusive { },
+  Child: component { },
+}
+
+@schedule
+on Heartbeat { Update }
+
+on Update() {
+  -- pairing happens in other handlers; this file only declares the relation
+}

@@ -1,0 +1,15 @@
+-- Golden feature r1-schedule: the @schedule file declares the event and its
+-- phases in listed order (O-05); `on <Phase>()` handlers attach to phases;
+-- inside one phase the generated order is (file path, line) (D009).
+@schedule
+event Tick { id: number }
+
+on Heartbeat { Update, Late }
+
+on Update() {
+  emit Tick { id = 1 } to all
+}
+
+on Late() {
+  emit Tick { id = 2 } to all
+}

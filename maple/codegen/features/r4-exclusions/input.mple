@@ -1,0 +1,15 @@
+-- Golden feature r4-exclusions: `!` prefix terms are query exclusions (SPEC
+-- §4.2: maps to query:without(T)); excluded entities are never visited.
+@world {
+  Health: component { hp: number },
+  Frozen: component { },
+}
+
+@schedule
+on Heartbeat { Update }
+
+on Update() {
+  for e, hp in query Health, !Frozen {
+    Health.set(e, hp - 1)
+  }
+}

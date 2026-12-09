@@ -1,0 +1,10 @@
+-- Golden feature r9-side: side-sensitive events. `@client` files may declare
+-- PreRender/RenderStepped; the same file on the server is a compile error
+-- MAPLE0502 (SPEC §5/§7). This golden is the PASSING client case; the
+-- diagnostic half is described in CODEGEN_NOTES.md (no compiler to run it).
+@client @schedule
+on PreRender { Render }
+
+on Render() {
+  emit Tick { id = 1 } to all
+}

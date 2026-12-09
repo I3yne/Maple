@@ -1,0 +1,17 @@
+-- Golden feature r5-collection: `@collection tag X` (O-07) — an Instance with
+-- the CollectionService tag maps to an entity holding the built-in
+-- InstanceRef component (D010); lookup-or-create, one entity per Instance.
+@collection tag X on Workspace
+
+@world {
+  Carried: component { },
+}
+
+@schedule
+on Heartbeat { Update }
+
+on Update() {
+  for e in query Carried {
+    -- body runs once per tagged instance's entity
+  }
+}

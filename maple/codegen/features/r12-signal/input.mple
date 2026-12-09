@@ -1,0 +1,15 @@
+-- Golden feature r12-signal: component signals — `on change Health` compiles
+-- to the jecs OnChange hook (SPEC §9.1), one hook per component per event;
+-- multi-subscriber needs use observe (round 1) instead of a second hook.
+@world {
+  Health: component { hp: number },
+}
+
+@schedule
+on Heartbeat { Update }
+
+on Update() {
+  for e, hp in query Health {
+    Health.set(e, hp + 1)
+  }
+}

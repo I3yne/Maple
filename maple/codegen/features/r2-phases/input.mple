@@ -1,0 +1,18 @@
+-- Golden feature r2-phases: phases are declared per event in the @schedule
+-- file (O-05: no built-in names); listed order = phase order for that event;
+-- the same phase name may appear under only one event.
+@schedule
+on Heartbeat { First, Second }
+on Stepped { FirstStepped }
+
+on First() {
+  emit Tick { id = 10 } to all
+}
+
+on Second() {
+  emit Tick { id = 20 } to all
+}
+
+on FirstStepped() {
+  emit Tick { id = 30 } to all
+}

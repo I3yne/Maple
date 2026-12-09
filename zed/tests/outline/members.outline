@@ -1,0 +1,17 @@
+# source: zed/tests/highlight/class.mint
+className Door
+local RATE
+var hp
+var owner
+var speed
+private static var count
+reactive var shown
+@ready var gui
+has inventory
+requires var maxHp
+requires func Die
+signal Opened
+func Open
+private func Reset
+override func Tick
+@remote static func Ping

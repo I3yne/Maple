@@ -1,0 +1,1378 @@
+//! Navigation: document symbols and go-to-definition from Mint's own index,
+//! hover and definitions inside function bodies through luau-lsp.
+//!
+//! The rule for everything that goes through the source map: a position
+//! that does not map gets no answer. An editor shows "no definition found";
+//! it never jumps somewhere that only looks plausible.
+use super::luau::{self, Kind, Pending};
+use super::map::{Pair, Place};
+use super::rpc;
+use super::server::Server;
+use super::text;
+use mint_core::build::{Check, Source};
+use mint_core::plugins::PluginSet;
+use mint_core::schema::{ClassSchema, MethodKind, RequirementKind};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+/// LSP `SymbolKind`.
+const CLASS: u8 = 5;
+const METHOD: u8 = 6;
+const FIELD: u8 = 8;
+const ENUM: u8 = 10;
+const INTERFACE: u8 = 11;
+const FUNCTION: u8 = 12;
+const VARIABLE: u8 = 13;
+const CONSTANT: u8 = 14;
+const ENUM_MEMBER: u8 = 22;
+const STRUCT: u8 = 23;
+const EVENT: u8 = 24;
+const TYPE_PARAMETER: u8 = 26;
+
+struct EventMeta {
+    name: String,
+    kind: String,
+    sides: Vec<String>,
+    params: Vec<(String, String)>,
+}
+
+fn events_meta() -> &'static [EventMeta] {
+    static EVENTS: OnceLock<Vec<EventMeta>> = OnceLock::new();
+    EVENTS.get_or_init(|| {
+        let data: Value = serde_json::from_str(include_str!("../../../../data/events.json"))
+            .unwrap_or(Value::Null);
+        data["events"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|entry| {
+                        Some(EventMeta {
+                            name: entry["name"].as_str()?.to_owned(),
+                            kind: entry["kind"].as_str().unwrap_or("event").to_owned(),
+                            sides: entry["sides"]
+                                .as_array()?
+                                .iter()
+                                .filter_map(|s| s.as_str().map(str::to_owned))
+                                .collect(),
+                            params: entry["params"]
+                                .as_array()?
+                                .iter()
+                                .filter_map(|p| {
+                                    Some((
+                                        p["name"].as_str()?.to_owned(),
+                                        p["type"].as_str()?.to_owned(),
+                                    ))
+                                })
+                                .collect(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// Extract `(field_name, target_class_name, delegated_methods)` from a `has` line.
+fn parse_has_line_info(raw_line: &str) -> Option<(&str, &str, Vec<&str>)> {
+    let code_part = raw_line.split("--").next().unwrap_or(raw_line).trim();
+    let rest = code_part
+        .strip_prefix("has")
+        .filter(|s| s.starts_with([' ', '\t']))?
+        .trim_start();
+    let (fname, rhs) = rest.split_once(":=")?;
+    let fname = fname.trim();
+    if fname.is_empty() || !fname.chars().all(is_word) {
+        return None;
+    }
+    let rhs = rhs.trim_start();
+    let target_len = rhs.chars().take_while(|ch| is_word(*ch)).count();
+    if target_len == 0 {
+        return None;
+    }
+    let target = &rhs[..target_len];
+    let mut delegates = Vec::new();
+    if let Some((_, after_del)) = rhs.split_once("delegates") {
+        let trimmed = after_del.trim_start();
+        if after_del.starts_with([' ', '\t']) {
+            for part in trimmed.split(',') {
+                let d = part.trim();
+                if !d.is_empty() && d.chars().all(is_word) {
+                    delegates.push(d);
+                }
+            }
+        }
+    }
+    Some((fname, target, delegates))
+}
+
+/// Top-level (`depth == 0`) declarations not stored in compiled `ClassSchema`:
+/// `(line_1based, name, symbol_kind, detail, tag)`.
+fn scan_top_level_decls(text: &str) -> Vec<(usize, String, u8, String, &'static str)> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut special = false;
+    for (idx, raw) in text.lines().enumerate() {
+        let code_line = raw.split("--").next().unwrap_or(raw).trim();
+        if code_line.is_empty() {
+            continue;
+        }
+        if idx == 0 || depth == 0 {
+            let first_word = code_line.split_whitespace().next().unwrap_or("");
+            if matches!(first_word, "enum" | "struct" | "interface") {
+                special = true;
+            }
+        }
+        if special {
+            continue;
+        }
+        if depth == 0 {
+            if let Some(rest) = code_line
+                .strip_prefix("export")
+                .filter(|s| s.starts_with([' ', '\t']))
+                .map(str::trim_start)
+                .and_then(|s| {
+                    s.strip_prefix("type")
+                        .filter(|r| r.starts_with([' ', '\t']))
+                })
+                .map(str::trim_start)
+            {
+                let name: String = rest.chars().take_while(|ch| is_word(*ch)).collect();
+                if !name.is_empty() {
+                    out.push((idx + 1, name, TYPE_PARAMETER, "export type".into(), "type"));
+                }
+            } else if let Some(rest) = code_line
+                .strip_prefix("type")
+                .filter(|s| s.starts_with([' ', '\t']))
+                .map(str::trim_start)
+            {
+                let name: String = rest.chars().take_while(|ch| is_word(*ch)).collect();
+                if !name.is_empty() && rest[name.len()..].contains('=') {
+                    out.push((idx + 1, name, TYPE_PARAMETER, "type".into(), "type"));
+                }
+            } else if let Some(rest) = code_line
+                .strip_prefix("const")
+                .filter(|s| s.starts_with([' ', '\t']))
+                .map(str::trim_start)
+            {
+                let lhs = rest.split_once('=').map_or(rest, |(l, _)| l);
+                for part in lhs.split(',') {
+                    let name = part.split(':').next().unwrap_or("").trim();
+                    if !name.is_empty() && name.chars().all(is_word) {
+                        out.push((idx + 1, name.to_owned(), CONSTANT, "const".into(), "const"));
+                    }
+                }
+            } else if let Some(rest) = code_line
+                .strip_prefix("local")
+                .filter(|s| s.starts_with([' ', '\t']))
+                .map(str::trim_start)
+            {
+                if let Some(after_fn) = rest
+                    .strip_prefix("function")
+                    .filter(|s| s.starts_with([' ', '\t']))
+                    .map(str::trim_start)
+                {
+                    let name: String = after_fn.chars().take_while(|ch| is_word(*ch)).collect();
+                    if !name.is_empty() {
+                        out.push((idx + 1, name, FUNCTION, "local function".into(), "local"));
+                    }
+                } else {
+                    let lhs = rest.split_once('=').map_or(rest, |(l, _)| l);
+                    for part in lhs.split(',') {
+                        let name = part.split(':').next().unwrap_or("").trim();
+                        if !name.is_empty() && name.chars().all(is_word) {
+                            out.push((idx + 1, name.to_owned(), VARIABLE, "local".into(), "local"));
+                        }
+                    }
+                }
+            } else if let Some(rest) = code_line
+                .strip_prefix("requires")
+                .filter(|s| s.starts_with([' ', '\t']))
+                .map(str::trim_start)
+            {
+                if let Some(after_var) = rest
+                    .strip_prefix("var")
+                    .filter(|s| s.starts_with([' ', '\t']))
+                    .map(str::trim_start)
+                {
+                    let (name, ty) = after_var
+                        .split_once(':')
+                        .map_or((after_var.trim(), None), |(n, t)| {
+                            (n.trim(), Some(t.trim()))
+                        });
+                    if !name.is_empty() && name.chars().all(is_word) {
+                        let detail = match ty {
+                            Some(t) if !t.is_empty() => format!("requires var: {t}"),
+                            _ => "requires var".into(),
+                        };
+                        out.push((idx + 1, name.to_owned(), FIELD, detail, "requires"));
+                    }
+                } else if let Some(after_fn) = rest
+                    .strip_prefix("func")
+                    .filter(|s| s.starts_with([' ', '\t']))
+                    .map(str::trim_start)
+                {
+                    let name: String = after_fn.chars().take_while(|ch| is_word(*ch)).collect();
+                    if !name.is_empty() {
+                        out.push((idx + 1, name, METHOD, "requires func".into(), "requires"));
+                    }
+                }
+            }
+        }
+
+        // Update block depth for `func`, `on`, `if ... then` (statement), `for`/`while`/`do`, `match`, `function`, and `end`.
+        let words: Vec<&str> = code_line
+            .split(|ch: char| !is_word(ch))
+            .filter(|w| !w.is_empty())
+            .collect();
+        if let Some(&first_w) = words.first()
+            && (matches!(first_w, "func" | "on" | "match" | "do" | "repeat")
+                || (matches!(first_w, "private" | "static" | "override")
+                    && words.contains(&"func"))
+                || (first_w == "if" && words.contains(&"then"))
+                || (matches!(first_w, "for" | "while") && words.contains(&"do")))
+        {
+            depth += 1;
+        }
+        let fn_count = words.iter().filter(|&&w| w == "function").count() as i32;
+        if fn_count > 0
+            && words.first().copied() != Some("type")
+            && words.get(1).copied() != Some("type")
+        {
+            depth += fn_count;
+        }
+        let end_count = words
+            .iter()
+            .filter(|&&w| w == "end" || w == "until")
+            .count() as i32;
+        depth = (depth - end_count).max(0);
+    }
+    out
+}
+
+/// A position in an open document: 1-based line and scalar column.
+pub(super) struct At {
+    pub(super) root: PathBuf,
+    pub(super) path: PathBuf,
+    /// The document's text as the compiler reads it.
+    pub(super) text: String,
+    pub(super) line: usize,
+    pub(super) column: usize,
+}
+
+/// One class of the project: where it is, what it declares, and the text
+/// the lines refer to.
+struct Entry {
+    path: PathBuf,
+    schema: ClassSchema,
+    text: String,
+}
+
+fn is_word(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_'
+}
+
+/// Words of the language that are never a name. `true`, `false` and `nil`
+/// are values and keep their hover; `type`, `export`, `typeof` and
+/// `continue` can be names and are judged by where they stand.
+const KEYWORDS: [&str; 18] = [
+    "and", "break", "do", "else", "elseif", "end", "for", "function", "if", "in", "local", "not",
+    "or", "repeat", "return", "then", "until", "while",
+];
+
+/// Whether the word at a column is a keyword there.
+fn is_keyword_at(line: &str, column: usize) -> bool {
+    let Some((word, start, qualifier)) = word_and_qualifier(line, column) else {
+        return false;
+    };
+    if qualifier.is_some() {
+        return false;
+    }
+    if KEYWORDS.contains(&word.as_str()) {
+        return true;
+    }
+    let chars: Vec<char> = line.chars().collect();
+    let before: String = chars[..start.saturating_sub(1).min(chars.len())]
+        .iter()
+        .collect();
+    let after: String = chars[(start - 1 + word.chars().count()).min(chars.len())..]
+        .iter()
+        .collect();
+    let (before, after) = (before.trim(), after.trim_start());
+    match word.as_str() {
+        // The statement `continue`, not a variable of that name.
+        "continue" => before.is_empty() && (after.is_empty() || after.starts_with("--")),
+        // `type Name = ...` and `export type Name = ...`.
+        "type" => {
+            (before.is_empty() || before == "export")
+                && after
+                    .chars()
+                    .next()
+                    .is_some_and(|ch| ch.is_alphabetic() || ch == '_')
+        }
+        "export" => before.is_empty() && after.starts_with("type "),
+        _ => false,
+    }
+}
+
+/// The identifier at a column, where it starts, and the identifier before a
+/// `.` or `:` in front of it (`Base` in `Base.Twice`).
+fn word_and_qualifier(line: &str, column: usize) -> Option<(String, usize, Option<String>)> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut at = column.checked_sub(1)?;
+    // Just past the end of a word still counts as on it.
+    if !chars.get(at).copied().is_some_and(is_word) {
+        at = at.checked_sub(1)?;
+        if !chars.get(at).copied().is_some_and(is_word) {
+            return None;
+        }
+    }
+    let mut start = at;
+    while start > 0 && is_word(chars[start - 1]) {
+        start -= 1;
+    }
+    let mut end = at + 1;
+    while end < chars.len() && is_word(chars[end]) {
+        end += 1;
+    }
+    let word: String = chars[start..end].iter().collect();
+    if word.chars().next().is_some_and(|ch| ch.is_ascii_digit()) {
+        return None;
+    }
+    let mut qualifier = None;
+    let sep = if start >= 1 {
+        Some(chars[start - 1])
+    } else {
+        None
+    };
+    let is_member_sep = match sep {
+        Some('.') => start < 2 || chars[start - 2] != '.',
+        Some(':') => {
+            // `::` is a Luau type cast (`val::Position`), never a method call.
+            // A single `:` is a method call (`other:Get()`) only when followed by
+            // Luau call arguments (`(`, `{`, string literal); otherwise (`pos:Position`,
+            // `var x:Position`, `{ x:Position }`) it is a type annotation colon.
+            let is_double_colon = start >= 2 && chars[start - 2] == ':';
+            let after_word = chars[end..].iter().copied().find(|ch| !ch.is_whitespace());
+            !is_double_colon && matches!(after_word, Some('(' | '{' | '"' | '\'' | '['))
+        }
+        _ => false,
+    };
+    if is_member_sep && start >= 2 && is_word(chars[start - 2]) {
+        let stop = start - 1;
+        let mut from = stop;
+        while from > 0 && is_word(chars[from - 1]) {
+            from -= 1;
+        }
+        // `a.b.c`: the qualifier of `c` is not a plain name.
+        if from == 0 || !matches!(chars[from - 1], '.' | ':') {
+            qualifier = Some(chars[from..stop].iter().collect());
+        }
+    } else if is_member_sep && start >= 1 {
+        // `).name`, `].name`: a member of something that is not a name.
+        qualifier = Some(String::new());
+    }
+    Some((word, start + 1, qualifier))
+}
+
+fn class_name(schema: &ClassSchema) -> &str {
+    schema.class_name.as_deref().unwrap_or(&schema.name)
+}
+
+/// The line a member of a class is declared on.
+fn member_line(schema: &ClassSchema, name: &str) -> Option<usize> {
+    schema
+        .methods
+        .iter()
+        .find(|method| method.name == name)
+        .map(|method| method.line)
+        .or_else(|| {
+            schema
+                .fields
+                .iter()
+                .find(|field| field.name == name)
+                .map(|field| field.line)
+        })
+        .or_else(|| {
+            schema
+                .signals
+                .iter()
+                .find(|signal| signal.name == name)
+                .map(|signal| signal.line)
+        })
+}
+
+/// The line of the type/class declaration in a source (`className`, `name`,
+/// `struct`, `enum`, `interface`), else line 1.
+fn class_line(text: &str) -> usize {
+    text.lines()
+        .position(|line| {
+            let code = line.split("--").next().unwrap_or("").trim_start();
+            let first = code.split_whitespace().next().unwrap_or("");
+            matches!(
+                first,
+                "className" | "name" | "struct" | "enum" | "interface"
+            )
+        })
+        .map_or(1, |at| at + 1)
+}
+
+impl Server {
+    pub(super) fn at(&self, params: &Value) -> Option<At> {
+        let uri = params["textDocument"]["uri"].as_str()?;
+        let document = self.documents.get(uri)?;
+        let root = document.root.clone()?;
+        let text = mint_core::paths::normalise_text(&document.text);
+        let line = usize::try_from(params["position"]["line"].as_u64()?).ok()?;
+        let character = params["position"]["character"].as_u64()?;
+        let starts = text::line_starts(&text);
+        let content = text::line_text(&text, &starts, line);
+        let column = text::column(content, character, self.encoding);
+        Some(At {
+            root,
+            path: document.path.clone(),
+            text,
+            line: line + 1,
+            column,
+        })
+    }
+
+    /// The URI the editor knows a file by.
+    fn uri_of(&self, path: &Path) -> String {
+        match self.open_document(path) {
+            Some((uri, _)) => uri.clone(),
+            None => text::path_to_uri(path),
+        }
+    }
+
+    /// The range of `name` where it is written as a whole word on a 1-based
+    /// line of `text`.
+    fn find_name(&self, text: &str, line: usize, name: &str) -> Option<Value> {
+        let starts = text::line_starts(text);
+        let content = text::line_text(text, &starts, line.checked_sub(1)?);
+        let chars: Vec<char> = content.chars().collect();
+        let wanted: Vec<char> = name.chars().collect();
+        if wanted.is_empty() || wanted.len() > chars.len() {
+            return None;
+        }
+        let at = (0..=chars.len() - wanted.len()).find(|&at| {
+            chars[at..].starts_with(&wanted)
+                && (at == 0 || !is_word(chars[at - 1]))
+                && !chars.get(at + wanted.len()).copied().is_some_and(is_word)
+        })?;
+        Some(json!({
+            "start": text::position(line - 1, text::character(content, at + 1, self.encoding)),
+            "end": text::position(line - 1, text::character(content, at + wanted.len() + 1, self.encoding)),
+        }))
+    }
+
+    /// The range of `name` on a line; the line without its indentation when
+    /// the name is not on it.
+    fn name_range(&self, text: &str, line: usize, name: &str) -> Value {
+        if let Some(range) = self.find_name(text, line, name) {
+            return range;
+        }
+        let starts = text::line_starts(text);
+        let content = text::line_text(text, &starts, line.saturating_sub(1));
+        let indent = content.chars().take_while(|ch| ch.is_whitespace()).count();
+        let end = content.trim_end().chars().count().max(indent);
+        json!({
+            "start": text::position(line.saturating_sub(1), text::character(content, indent + 1, self.encoding)),
+            "end": text::position(line.saturating_sub(1), text::character(content, end + 1, self.encoding)),
+        })
+    }
+
+    /// The schema of an open document: from the last check when the text is
+    /// the text that was checked, else recovered from the buffer as it is.
+    fn schema_of(&self, root: &Path, path: &Path, text: &str) -> ClassSchema {
+        let checked = self
+            .projects
+            .get(root)
+            .and_then(|project| project.last.as_ref())
+            .and_then(|check| check.sources.iter().find(|source| source.path == path))
+            .filter(|source| source.text == text);
+        match checked {
+            Some(source) => source.schema.clone(),
+            None => mint_core::salvage::parse_schema(
+                text,
+                &mint_core::paths::display_path(path),
+                mint_core::config::Side::Shared,
+            ),
+        }
+    }
+
+    pub(super) fn document_symbols(&mut self, params: &Value) -> Value {
+        let Some(uri) = params["textDocument"]["uri"].as_str() else {
+            return Value::Null;
+        };
+        let Some(document) = self.documents.get(uri) else {
+            return Value::Null;
+        };
+        let text = mint_core::paths::normalise_text(&document.text);
+        let path = document.path.clone();
+        let root = document.root.clone().unwrap_or_default();
+        let schema = self.schema_of(&root, &path, &text);
+        let lines = text.lines().count().max(1);
+        let symbol = |name: &str,
+                      select_name: &str,
+                      detail: Option<String>,
+                      kind: u8,
+                      line: usize|
+         -> Value {
+            let line = line.clamp(1, lines);
+            let selection = self.name_range(&text, line, select_name);
+            let mut whole = self.name_range(&text, line, "");
+            // The symbol's range must contain its selection range.
+            whole["start"]["character"] = json!(0);
+            let mut value =
+                json!({"name": name, "kind": kind, "range": whole, "selectionRange": selection});
+            if let Some(detail) = detail {
+                value["detail"] = json!(detail);
+            }
+            value
+        };
+        let field_kind = if schema.file_kind.as_deref() == Some("enum") {
+            ENUM_MEMBER
+        } else {
+            FIELD
+        };
+        let mut children = Vec::new();
+        let mut seen_line_name = BTreeSet::new();
+        for field in &schema.fields {
+            let mut detail = field
+                .type_name
+                .clone()
+                .or_else(|| field.inferred_type.clone());
+            if field.annotations.iter().any(|name| name == "replicated") {
+                detail = Some(
+                    format!("@replicated {}", detail.unwrap_or_default())
+                        .trim_end()
+                        .to_owned(),
+                );
+            }
+            seen_line_name.insert((field.line, field.name.clone()));
+            children.push((
+                field.line,
+                symbol(&field.name, &field.name, detail, field_kind, field.line),
+            ));
+        }
+        for method in &schema.methods {
+            let params: Vec<String> = method
+                .params
+                .iter()
+                .map(|param| match &param.type_name {
+                    Some(type_name) => format!("{}: {type_name}", param.name),
+                    None => param.name.clone(),
+                })
+                .collect();
+            let mut detail = format!("({})", params.join(", "));
+            if let Some(returns) = &method.returns {
+                detail.push_str(": ");
+                detail.push_str(returns);
+            }
+            let kind = if matches!(method.kind, MethodKind::Static) {
+                FUNCTION
+            } else {
+                METHOD
+            };
+            seen_line_name.insert((method.line, method.name.clone()));
+            children.push((
+                method.line,
+                symbol(&method.name, &method.name, Some(detail), kind, method.line),
+            ));
+        }
+        for signal in &schema.signals {
+            let params: Vec<String> = signal
+                .params
+                .iter()
+                .map(|param| param.name.clone())
+                .collect();
+            seen_line_name.insert((signal.line, signal.name.clone()));
+            children.push((
+                signal.line,
+                symbol(
+                    &signal.name,
+                    &signal.name,
+                    Some(format!("signal({})", params.join(", "))),
+                    EVENT,
+                    signal.line,
+                ),
+            ));
+        }
+        for on in &schema.ons {
+            let params: Vec<String> = on.params.iter().map(|param| param.name.clone()).collect();
+            let label = format!("on {}", on.target);
+            if seen_line_name.insert((on.line, label.clone())) {
+                children.push((
+                    on.line,
+                    symbol(
+                        &label,
+                        &on.target,
+                        Some(format!("on({})", params.join(", "))),
+                        EVENT,
+                        on.line,
+                    ),
+                ));
+            }
+        }
+        for req in &schema.requirements {
+            if seen_line_name.insert((req.line, req.name.clone())) {
+                let (kind, detail) = match req.kind {
+                    RequirementKind::Var => (
+                        FIELD,
+                        match &req.type_name {
+                            Some(ty) => format!("requires var: {ty}"),
+                            None => "requires var".into(),
+                        },
+                    ),
+                    RequirementKind::Func => {
+                        let params: Vec<String> = req
+                            .params
+                            .iter()
+                            .map(|p| match &p.type_name {
+                                Some(ty) => format!("{}: {ty}", p.name),
+                                None => p.name.clone(),
+                            })
+                            .collect();
+                        let mut d = format!("requires func({})", params.join(", "));
+                        if let Some(ret) = &req.returns {
+                            d.push_str(": ");
+                            d.push_str(ret);
+                        }
+                        (METHOD, d)
+                    }
+                };
+                children.push((
+                    req.line,
+                    symbol(&req.name, &req.name, Some(detail), kind, req.line),
+                ));
+            }
+        }
+        for (decl_line, decl_name, decl_kind, decl_detail, _) in scan_top_level_decls(&text) {
+            if seen_line_name.insert((decl_line, decl_name.clone())) {
+                children.push((
+                    decl_line,
+                    symbol(
+                        &decl_name,
+                        &decl_name,
+                        Some(decl_detail),
+                        decl_kind,
+                        decl_line,
+                    ),
+                ));
+            }
+        }
+        children.sort_by_key(|(line, _)| *line);
+        let name = class_name(&schema).to_owned();
+        let kind = match schema.file_kind.as_deref() {
+            Some("interface") => INTERFACE,
+            Some("enum") => ENUM,
+            Some("struct") => STRUCT,
+            _ => CLASS,
+        };
+        let header = class_line(&text);
+        let last = text.lines().last().unwrap_or("");
+        let mut class = json!({
+            "name": if name.is_empty() { "(unnamed)" } else { name.as_str() },
+            "kind": kind,
+            "range": {
+                "start": text::position(0, 0),
+                "end": text::position(lines - 1, text::character(last, last.chars().count() + 1, self.encoding)),
+            },
+            "selectionRange": self.name_range(&text, header, &name),
+            "children": children.into_iter().map(|(_, child)| child).collect::<Vec<_>>(),
+        });
+        if !schema.parent.is_empty() && schema.parent != "Object" {
+            class["detail"] = json!(format!("extends {}", schema.parent));
+        }
+        json!([class])
+    }
+
+    /// The project's classes as they are now. A file that is open and has
+    /// moved on from the text the index was built from is indexed again from
+    /// the buffer, so a location is never a line of an older text. When the
+    /// latest check failed before indexing `sources`, `check.inputs` and open
+    /// project buffers supply the current files without falling back to stale
+    /// `project.compiled` names.
+    fn index(&self, check: Option<&Check>, at: &At) -> Vec<Entry> {
+        let mut entries = Vec::new();
+        if let Some(check) = check {
+            if !check.sources.is_empty() {
+                for source in &check.sources {
+                    let current = self
+                        .open_document(&source.path)
+                        .map(|(_, document)| mint_core::paths::normalise_text(&document.text))
+                        .filter(|text| *text != source.text);
+                    match current {
+                        Some(text) => entries.push(Entry {
+                            schema: mint_core::salvage::parse_schema(
+                                &text,
+                                &mint_core::paths::display_path(&source.path),
+                                source.schema.side,
+                            ),
+                            path: source.path.clone(),
+                            text,
+                        }),
+                        None => entries.push(Entry {
+                            path: source.path.clone(),
+                            schema: source.schema.clone(),
+                            text: source.text.clone(),
+                        }),
+                    }
+                }
+            } else {
+                for (path, input_text) in &check.inputs {
+                    let text = self
+                        .open_document(path)
+                        .map(|(_, document)| mint_core::paths::normalise_text(&document.text))
+                        .unwrap_or_else(|| input_text.clone());
+                    entries.push(Entry {
+                        schema: mint_core::salvage::parse_schema(
+                            &text,
+                            &mint_core::paths::display_path(path),
+                            mint_core::config::Side::Shared,
+                        ),
+                        path: path.clone(),
+                        text,
+                    });
+                }
+            }
+        }
+        // Any open buffer in this project that the check has not indexed yet.
+        for document in self.documents.values() {
+            if document.root.as_deref() == Some(&at.root)
+                && !entries.iter().any(|entry| entry.path == document.path)
+            {
+                let text = mint_core::paths::normalise_text(&document.text);
+                entries.push(Entry {
+                    schema: mint_core::salvage::parse_schema(
+                        &text,
+                        &mint_core::paths::display_path(&document.path),
+                        mint_core::config::Side::Shared,
+                    ),
+                    path: document.path.clone(),
+                    text,
+                });
+            }
+        }
+        if !entries.iter().any(|entry| entry.path == at.path) {
+            entries.push(Entry {
+                schema: mint_core::salvage::parse_schema(
+                    &at.text,
+                    &mint_core::paths::display_path(&at.path),
+                    mint_core::config::Side::Shared,
+                ),
+                path: at.path.clone(),
+                text: at.text.clone(),
+            });
+        }
+        entries
+    }
+
+    /// What Mint's own index says a name refers to. `.0` is certain (a class
+    /// name, `Class.member`, `self.member`); `.1` is a member of this class
+    /// with the bare name, which a local variable may shadow, so luau-lsp is
+    /// asked first.
+    fn mint_definition(&self, at: &At) -> (Option<Value>, Option<Value>) {
+        let starts = text::line_starts(&at.text);
+        let content = text::line_text(&at.text, &starts, at.line - 1);
+        let Some((word, _, qualifier)) = word_and_qualifier(content, at.column) else {
+            return (None, None);
+        };
+        let check = self
+            .projects
+            .get(&at.root)
+            .and_then(|project| project.last.as_deref().or(project.compiled.as_deref()));
+        let index = self.index(check, at);
+        // Only files declaring an explicit class/enum/struct/interface name are
+        // addressable across files; unnamed files (such as `Sub/init.mint`)
+        // must never hijack local variables of the same stem.
+        let class_named = |name: &str| {
+            index
+                .iter()
+                .find(|entry| entry.schema.class_name.as_deref() == Some(name))
+        };
+        // A member of a class, an owned delegate, or one of its parents.
+        let member_of = |class: &Entry, name: &str| -> Option<Value> {
+            let mut current = class;
+            // A parent chain is short; the bound only guards a cycle the
+            // build would have rejected.
+            for _ in 0..64 {
+                if let Some(line) = member_line(&current.schema, name) {
+                    // If `line` is a `has ... := TargetClass... delegates ...` line,
+                    // jump to the method's real declaration in `TargetClass` instead of `has`.
+                    if let Some(raw_line) = current.text.lines().nth(line.saturating_sub(1))
+                        && let Some((_, target_cls, delegates)) = parse_has_line_info(raw_line)
+                        && delegates.contains(&name)
+                        && let Some(target_entry) = class_named(target_cls)
+                    {
+                        current = target_entry;
+                        continue;
+                    }
+                    return Some(self.location(current, line, name));
+                }
+                if current.schema.parent.is_empty() {
+                    return None;
+                }
+                current = class_named(&current.schema.parent)?;
+            }
+            None
+        };
+        let own = index.iter().find(|entry| entry.path == at.path);
+        let code_line = content.split("--").next().unwrap_or(content).trim();
+
+        // `has field := TargetClass.new(...) delegates Method`: jump to `TargetClass.Method`.
+        if let Some((_, target_cls, delegates)) = parse_has_line_info(code_line)
+            && qualifier.is_none()
+            && delegates.contains(&word.as_str())
+            && let Some(target_entry) = class_named(target_cls)
+        {
+            return (member_of(target_entry, &word), None);
+        }
+
+        // `override func Method(...)`: jump to the parent class's `func Method`.
+        if qualifier.is_none()
+            && let Some(after_override) = code_line
+                .strip_prefix("override")
+                .filter(|s| s.starts_with([' ', '\t']))
+                .map(str::trim_start)
+                .and_then(|s| {
+                    s.strip_prefix("func")
+                        .filter(|r| r.starts_with([' ', '\t']))
+                })
+                .map(str::trim_start)
+        {
+            let mname: String = after_override
+                .chars()
+                .take_while(|ch| is_word(*ch))
+                .collect();
+            if mname == word
+                && let Some(own) = own
+                && !own.schema.parent.is_empty()
+                && let Some(parent) = class_named(&own.schema.parent)
+            {
+                return (member_of(parent, &word), None);
+            }
+        }
+
+        // Lookup owned `has <field> := <TargetClass>...` target class on `own`.
+        let owned_target = |field_name: &str| -> Option<&Entry> {
+            let own = own?;
+            for raw in own.text.lines() {
+                if let Some((fname, target_cls, _)) = parse_has_line_info(raw)
+                    && fname == field_name
+                {
+                    return class_named(target_cls);
+                }
+            }
+            None
+        };
+
+        match qualifier.as_deref() {
+            None => {
+                if word == "super"
+                    && let Some(own) = own
+                    && !own.schema.parent.is_empty()
+                    && let Some(parent) = class_named(&own.schema.parent)
+                {
+                    return (
+                        Some(self.location(
+                            parent,
+                            class_line(&parent.text),
+                            &parent.schema.parent,
+                        )),
+                        None,
+                    );
+                }
+                if let Some(class) = class_named(&word) {
+                    return (
+                        Some(self.location(class, class_line(&class.text), &word)),
+                        None,
+                    );
+                }
+                // `on Signal()` / `on inv.Updated()` header lines do not map as locals in luau-lsp.
+                if code_line
+                    .strip_prefix("on")
+                    .is_some_and(|s| s.starts_with([' ', '\t']))
+                    && let Some(own) = own
+                    && let Some(loc) = member_of(own, &word)
+                {
+                    return (Some(loc), None);
+                }
+                // Top-level file-local `type`, `export type`, `const`, `local` in `own`.
+                let local_decl = own.and_then(|own| {
+                    scan_top_level_decls(&own.text)
+                        .into_iter()
+                        .find(|(dline, dname, _, _, tag)| {
+                            dname == &word
+                                && (*dline != at.line)
+                                && (*tag == "type" || *dline < at.line)
+                        })
+                        .map(|(dline, _, _, _, _)| self.location(own, dline, &word))
+                });
+                (
+                    None,
+                    local_decl.or_else(|| own.and_then(|own| member_of(own, &word))),
+                )
+            }
+            Some("self") => (own.and_then(|own| member_of(own, &word)), None),
+            Some("super") => (
+                own.and_then(|own| {
+                    if own.schema.parent.is_empty() {
+                        None
+                    } else {
+                        class_named(&own.schema.parent).and_then(|parent| member_of(parent, &word))
+                    }
+                }),
+                None,
+            ),
+            Some(qualifier) => (
+                class_named(qualifier)
+                    .or_else(|| owned_target(qualifier))
+                    .and_then(|class| member_of(class, &word)),
+                None,
+            ),
+        }
+    }
+
+    fn location(&self, entry: &Entry, line: usize, name: &str) -> Value {
+        json!({"uri": self.uri_of(&entry.path), "range": self.name_range(&entry.text, line, name)})
+    }
+
+    /// Send a request about a source position to luau-lsp. `Err` when the
+    /// position has no place in the generated code, or luau-lsp is not in
+    /// step with the document.
+    fn forward(
+        &mut self,
+        id: &Value,
+        method: &str,
+        kind: Kind,
+        at: &At,
+        fallback: Option<Value>,
+    ) -> Result<(), Option<Value>> {
+        let Some(project) = self.projects.get_mut(&at.root) else {
+            return Err(fallback);
+        };
+        let proxy = &mut project.luau;
+        if !proxy.is_ready() {
+            return Err(fallback);
+        }
+        let Some(check) = proxy.check().cloned() else {
+            return Err(fallback);
+        };
+        let Some(source) = check.sources.iter().find(|source| source.path == at.path) else {
+            return Err(fallback);
+        };
+        // The answer is about the text that was compiled; if the document has
+        // moved on, positions no longer correspond.
+        if source.text != at.text || !proxy.holds(&source.output) {
+            return Err(fallback);
+        }
+        let (Some(map), Some(generated)) = (
+            check.map(&source.output),
+            check
+                .output(&source.output)
+                .and_then(|bytes| std::str::from_utf8(bytes).ok()),
+        ) else {
+            return Err(fallback);
+        };
+        let pair = Pair::new(&map, &source.text, generated);
+        let Some((line, column)) = pair
+            .to_generated(at.line, at.column)
+            .or_else(|| pair.parameter_to_generated(at.line, at.column))
+        else {
+            return Err(fallback);
+        };
+        proxy.forward(
+            method,
+            &source.output,
+            line,
+            column,
+            pair.generated_line(line),
+            Pending::new(
+                id.clone(),
+                kind,
+                check.clone(),
+                source.output.clone(),
+                fallback,
+                word_and_qualifier(pair.source_line(at.line), at.column)
+                    .map(|(word, _, _)| word)
+                    .unwrap_or_default(),
+            ),
+        );
+        Ok(())
+    }
+
+    pub(super) fn definition(&mut self, id: &Value, params: &Value) -> Option<Value> {
+        let Some(at) = self.at(params) else {
+            return Some(rpc::response(id, Value::Null));
+        };
+        let (certain, member) = self.mint_definition(&at);
+        if let Some(location) = certain {
+            return Some(rpc::response(id, location));
+        }
+        match self.forward(id, "textDocument/definition", Kind::Definition, &at, member) {
+            Ok(()) => None,
+            Err(fallback) => Some(rpc::response(id, fallback.unwrap_or(Value::Null))),
+        }
+    }
+
+    fn mint_hover(&self, at: &At, line: &str) -> Option<Value> {
+        let chars: Vec<char> = line.chars().collect();
+        let mut cursor = at.column.checked_sub(1)?;
+        // Clicking directly on `@` in `@server` resolves the annotation word right after `@`.
+        if chars.get(cursor) == Some(&'@') {
+            cursor += 1;
+        }
+        let (word, start, qualifier) = word_and_qualifier(line, cursor + 1)?;
+        let code_line = line.split("--").next().unwrap_or(line).trim();
+        let word_range = || {
+            json!({
+                "start": text::position(at.line - 1, text::character(line, start, self.encoding)),
+                "end": text::position(
+                    at.line - 1,
+                    text::character(line, start + word.chars().count(), self.encoding)
+                ),
+            })
+        };
+
+        // 1. `@annotation` names (preceded immediately by `@`).
+        if qualifier.is_none() && start >= 2 && chars.get(start - 2) == Some(&'@') {
+            let desc = match word.as_str() {
+                "server" => Some(
+                    "```mint\n@server\n```\nMarks this class or `System` as server-only (`ServerScriptService`)."
+                        .to_owned(),
+                ),
+                "client" => Some(
+                    "```mint\n@client\n```\nMarks this class or `System` as client-only (`StarterPlayerScripts`)."
+                        .to_owned(),
+                ),
+                "ready" => Some(
+                    "```mint\n@ready\n```\nInitializes this `var` field during the `_ready` phase, with `self` and instance members in scope."
+                        .to_owned(),
+                ),
+                "replicated" => Some(
+                    "```mint\n@replicated(rate?, chunk?)\n```\nReplicates class or field state from `@server` to clients."
+                        .to_owned(),
+                ),
+                "remote" => Some(
+                    "```mint\n@remote(...)\n```\nDeclares a typed client-server network RPC on a `static func` or `System` method."
+                        .to_owned(),
+                ),
+                "bind" => Some(
+                    "```mint\n@bind(ServerClass)\n```\nSpawns one `@client` view instance per replicated `ServerClass` replica, injecting `target: ServerClass`."
+                        .to_owned(),
+                ),
+                "component" => Some(
+                    "```mint\n@component(\"Tag\")\n```\nBinds this class to `CollectionService` instances carrying `\"Tag\"` (`_init(instance: Instance)`)."
+                        .to_owned(),
+                ),
+                custom => {
+                    let config = mint_core::config::Config::load(&at.root)
+                        .ok()
+                        .map(|(c, _)| c);
+                    let plugins = config
+                        .map(|c| PluginSet::load(&at.root, &c.plugins).unwrap_or_default())
+                        .unwrap_or_default();
+                    plugins.plugins.iter().find_map(|p| {
+                        p.annotations
+                            .iter()
+                            .find(|a| a.name == custom)
+                            .map(|a| {
+                                format!(
+                                    "```mint\n@{}\n```\nPlugin `{}` annotation targeting `{}`.",
+                                    a.name, p.name, a.target
+                                )
+                            })
+                    })
+                }
+            }?;
+            return Some(json!({
+                "contents": { "kind": "markdown", "value": desc },
+                "range": word_range(),
+            }));
+        }
+
+        // 2. `service <ServiceName>` (single-line or inside a `service { ... }` header block).
+        if qualifier.is_none() && word != "service" && mint_core::sides::is_service(&word) {
+            let on_service_line = code_line
+                .strip_prefix("service")
+                .is_some_and(|r| r.starts_with([' ', '\t', '{']));
+            let in_service_block = !on_service_line && {
+                let mut open_service_brace = false;
+                for prev in at.text.lines().take(at.line.saturating_sub(1)) {
+                    let c = prev.split("--").next().unwrap_or(prev).trim();
+                    if c.strip_prefix("service")
+                        .is_some_and(|r| r.trim_start().starts_with('{'))
+                        && !c.contains('}')
+                    {
+                        open_service_brace = true;
+                    } else if open_service_brace && c.contains('}') {
+                        open_service_brace = false;
+                    }
+                }
+                open_service_brace
+            };
+            if on_service_line || in_service_block {
+                let side_label = match mint_core::sides::required_side(&word) {
+                    Some(mint_core::config::Side::Server) => "server-only",
+                    Some(mint_core::config::Side::Client) => "client-only",
+                    _ => "shared (server & client)",
+                };
+                let md = format!(
+                    "```mint\nservice {word}\n```\nRoblox engine service (`game:GetService(\"{word}\")`) — **{side_label}**."
+                );
+                return Some(json!({
+                    "contents": { "kind": "markdown", "value": md },
+                    "range": word_range(),
+                }));
+            }
+        }
+
+        // 3. `on <EngineEvent>(...)` header line.
+        if qualifier.is_none()
+            && let Some(after_on) = code_line
+                .strip_prefix("on")
+                .filter(|s| s.starts_with([' ', '\t']))
+                .map(str::trim_start)
+        {
+            let ev_name: String = after_on.chars().take_while(|ch| is_word(*ch)).collect();
+            if ev_name == word
+                && let Some(ev) = events_meta().iter().find(|e| e.name == word)
+            {
+                let sig = ev
+                    .params
+                    .iter()
+                    .map(|(n, t)| format!("{n}: {t}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let sides = ev.sides.join(", ");
+                let md = format!(
+                    "```mint\non {word}({sig})\n```\nBuilt-in `{}` handler — sides: **{}**.",
+                    ev.kind, sides
+                );
+                return Some(json!({
+                    "contents": { "kind": "markdown", "value": md },
+                    "range": word_range(),
+                }));
+            }
+        }
+
+        None
+    }
+
+    pub(super) fn hover(&mut self, id: &Value, params: &Value) -> Option<Value> {
+        let Some(at) = self.at(params) else {
+            return Some(rpc::response(id, Value::Null));
+        };
+        // A keyword has no type. luau-lsp answers for the syntax around it
+        // (on `return` or `end`, the type of the enclosing function), which
+        // reads as if the keyword were that function.
+        let line = text::line_text(&at.text, &text::line_starts(&at.text), at.line - 1);
+        if is_keyword_at(line, at.column) {
+            return Some(rpc::response(id, Value::Null));
+        }
+        if let Some(hover) = self.mint_hover(&at, line) {
+            return Some(rpc::response(id, hover));
+        }
+        match self.forward(id, "textDocument/hover", Kind::Hover, &at, None) {
+            Ok(()) => None,
+            Err(_) => Some(rpc::response(id, Value::Null)),
+        }
+    }
+
+    /// `$/cancelRequest`. Only a request that is waiting for luau-lsp can
+    /// still be cancelled; every other one was answered when it arrived.
+    pub(super) fn cancel_request(&mut self, params: &Value) {
+        let id = &params["id"];
+        let mut cancelled = false;
+        for project in self.projects.values_mut() {
+            cancelled |= project.luau.cancel(id);
+        }
+        cancelled |= self.body_cancel(id);
+        if cancelled {
+            self.send(&rpc::error(id, rpc::REQUEST_CANCELLED, "cancelled"));
+        }
+    }
+
+    /// luau-lsp's answer to a forwarded request, mapped back for the editor.
+    pub(super) fn luau_answer(&mut self, root: &Path, pending: &Pending, result: Value) -> Value {
+        let Some(luau_encoding) = self.projects.get(root).map(|project| project.luau.encoding)
+        else {
+            return Value::Null;
+        };
+        let check: &Arc<Check> = &pending.check;
+        // The file pair of a generated module, when it has one.
+        let with_pair = |output: &Path, run: &mut dyn FnMut(&Source, &Pair)| {
+            let Some(source) = check.sources.iter().find(|source| source.output == output) else {
+                return false;
+            };
+            let (Some(map), Some(generated)) = (
+                check.map(&source.output),
+                check
+                    .output(&source.output)
+                    .and_then(|bytes| std::str::from_utf8(bytes).ok()),
+            ) else {
+                return false;
+            };
+            run(source, &Pair::new(&map, &source.text, generated));
+            true
+        };
+        match pending.kind {
+            Kind::Hints(span) => self.hints_answer(root, pending, span, &result, luau_encoding),
+            Kind::Hover => {
+                if result.is_null() || result.get("contents").is_none() {
+                    return Value::Null;
+                }
+                let mut hover = json!({"contents": result["contents"]});
+                // The range is kept only when it is text the author wrote.
+                if result.get("range").is_some() {
+                    with_pair(&pending.output, &mut |_, pair| {
+                        if let Some(range) =
+                            luau::exact_range(pair, &result["range"], luau_encoding, self.encoding)
+                        {
+                            hover["range"] = range;
+                        }
+                    });
+                }
+                hover
+            }
+            Kind::Definition => {
+                let targets: Vec<(String, Value)> = match &result {
+                    Value::Array(list) => list.iter().filter_map(target_of).collect(),
+                    Value::Null => Vec::new(),
+                    single => target_of(single).into_iter().collect(),
+                };
+                let mut locations = Vec::new();
+                let mut exact = false;
+                for (uri, range) in targets {
+                    let Some(path) = text::uri_to_path(&uri) else {
+                        continue;
+                    };
+                    let output = check
+                        .sources
+                        .iter()
+                        .map(|source| &source.output)
+                        .find(|output| luau::same_file(output, &path))
+                        .cloned();
+                    let Some(output) = output else {
+                        // Not generated from a `.mint` file: a module the
+                        // author wrote, a package, Mint's runtime. The
+                        // location is real as it is.
+                        locations.push(json!({"uri": uri, "range": range}));
+                        exact = true;
+                        continue;
+                    };
+                    with_pair(&output, &mut |source, pair| {
+                        let mapped =
+                            match luau::exact_range(pair, &range, luau_encoding, self.encoding) {
+                                Some(range) => {
+                                    exact = true;
+                                    Some(range)
+                                }
+                                None => {
+                                    let line =
+                                        range["start"]["line"].as_u64().unwrap_or(0) as usize + 1;
+                                    match pair.to_source(line, 1) {
+                                        // Generated for a declaration: accepted
+                                        // when the name is written on that
+                                        // line (a parameter on its `func`
+                                        // line). The constructor stands on
+                                        // the first field, which is not
+                                        // where `new` is declared.
+                                        Place::Exact(at, _) | Place::Declaration(at) => {
+                                            self.find_name(&source.text, at, &pending.word)
+                                        }
+                                        Place::Nowhere => None,
+                                    }
+                                }
+                            };
+                        if let Some(range) = mapped {
+                            let location =
+                                json!({"uri": self.uri_of(&source.path), "range": range});
+                            if !locations.contains(&location) {
+                                locations.push(location);
+                            }
+                        }
+                    });
+                }
+                // A member Mint knows by name beats a declaration line that
+                // luau-lsp could only place roughly.
+                match (&pending.fallback, exact) {
+                    (Some(member), false) => member.clone(),
+                    _ if locations.is_empty() => Value::Null,
+                    _ => Value::Array(locations),
+                }
+            }
+        }
+    }
+}
+
+/// `(uri, range)` of a `Location` or a `LocationLink`.
+fn target_of(value: &Value) -> Option<(String, Value)> {
+    if let Some(uri) = value["uri"].as_str() {
+        return Some((uri.to_owned(), value["range"].clone()));
+    }
+    let uri = value["targetUri"].as_str()?;
+    let range = value
+        .get("targetSelectionRange")
+        .unwrap_or(&value["targetRange"]);
+    Some((uri.to_owned(), range.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_word_under_the_cursor_and_what_it_is_a_member_of() {
+        let line = "    return Base.Twice(self.hp) + other:Get().value + count";
+        let at = |needle: &str, offset: usize| line.find(needle).unwrap() + 1 + offset;
+        let word = |column: usize| word_and_qualifier(line, column);
+        assert_eq!(
+            word(at("Base", 0)),
+            Some(("Base".into(), at("Base", 0), None))
+        );
+        assert_eq!(
+            word(at("Base", 4)),
+            Some(("Base".into(), at("Base", 0), None)),
+            "just past the end"
+        );
+        assert_eq!(
+            word(at("Twice", 2)),
+            Some(("Twice".into(), at("Twice", 0), Some("Base".into())))
+        );
+        assert_eq!(
+            word(at("hp", 0)),
+            Some(("hp".into(), at("hp", 0), Some("self".into())))
+        );
+        assert_eq!(
+            word(at("Get", 1)),
+            Some(("Get".into(), at("Get", 0), Some("other".into())))
+        );
+        assert_eq!(
+            word(at("value", 0)),
+            Some(("value".into(), at("value", 0), Some(String::new()))),
+            "member of a call result"
+        );
+        assert_eq!(
+            word(at("count", 0)),
+            Some(("count".into(), at("count", 0), None))
+        );
+        assert_eq!(word(at("+", 0)), None);
+        assert_eq!(word(1), None);
+        assert_eq!(word(0), None);
+        assert_eq!(word(500), None);
+        assert_eq!(
+            word_and_qualifier("a.b.c", 5),
+            Some(("c".into(), 5, None)),
+            "a chain has no plain qualifier"
+        );
+        assert_eq!(
+            word_and_qualifier("x = 42", 5),
+            None,
+            "a number is not a name"
+        );
+    }
+}

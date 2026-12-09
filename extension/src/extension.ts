@@ -1,0 +1,391 @@
+import * as vscode from 'vscode';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import { execFile } from 'node:child_process';
+import { annotationCompletion, connectCompletion, memberCompletion, parseRemoteIdentifier, planConnect, remoteCompletion, replicaCompletion } from './core/completion';
+import { resolveRemoteClass } from './core/remoteClass';
+import { diagnosticColumns, diagnosticMessage, parseDiagnostics, utf16Column, type MintDiagnostic } from './core/diagnostics';
+import { outputPath, parseTrace, resolveRojoPath, type RojoNode } from './core/navigation';
+import { fieldTokens, isBareReference } from './core/semantic';
+import { composedSchema, parseSchema, visible, type MintSchema } from './core/schema';
+
+interface Result { stdout: string; stderr: string; code: number }
+/** `input` is written to stdin; it lets the CLI analyze an unsaved buffer. */
+function execute(command: string, args: string[], cwd: string, timeout = 120_000, input?: string): Promise<Result> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(command, args, { cwd, timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      if (error && typeof error.code !== 'number') { reject(error); return; }
+      resolve({ stdout, stderr, code: error && typeof error.code === 'number' ? error.code : 0 });
+    });
+    if (input !== undefined) child.stdin?.end(input);
+  });
+}
+function setting(name: string, uri?: vscode.Uri): string {
+  return vscode.workspace.getConfiguration('mint', uri).get<string>(name) ?? (name === 'rojoPath' ? 'rojo' : 'mint');
+}
+async function projectRoot(uri?: vscode.Uri): Promise<string | undefined> {
+  if (uri?.scheme === 'file') {
+    let current = path.dirname(uri.fsPath);
+    const workspace = vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath;
+    while (true) {
+      try { if ((await fs.stat(path.join(current, 'mint.config'))).isFile()) return current; } catch { /* keep looking */ }
+      if (current === workspace || current === path.dirname(current)) break;
+      current = path.dirname(current);
+    }
+  }
+  for (const workspace of vscode.workspace.workspaceFolders ?? []) {
+    try { if ((await fs.stat(path.join(workspace.uri.fsPath, 'mint.config'))).isFile()) return workspace.uri.fsPath; } catch { /* try next workspace */ }
+  }
+  return undefined;
+}
+function activeUri(): vscode.Uri | undefined { return vscode.window.activeTextEditor?.document.uri; }
+
+class SchemaStore {
+  private cache = new Map<string, {key: string; schema: MintSchema}>();
+  private indexes = new Map<string, {expires: number; values: {uri: vscode.Uri; schema: MintSchema}[]}>();
+  clear(): void { this.cache.clear(); this.indexes.clear(); }
+  /**
+   * Ask the compiler for the member index of one file.
+   *
+   * A buffer that is open in the editor is sent over stdin and parsed
+   * tolerantly, because it is usually mid-sentence: the very line that needs a
+   * completion is the line the strict parser would reject. Saved files on disk
+   * keep using the strict path, so this never invents a member for code that
+   * does not compile.
+   */
+  async schema(uri: vscode.Uri): Promise<MintSchema | undefined> {
+    if (uri.scheme !== 'file') return undefined;
+    try {
+      const open = vscode.workspace.textDocuments.find(document => document.uri.toString() === uri.toString() && !document.isClosed);
+      const key = open ? `buffer:${open.version}` : await fs.stat(uri.fsPath).then(stat => `disk:${stat.mtimeMs}:${stat.size}`);
+      const previous = this.cache.get(uri.fsPath);
+      if (previous && previous.key === key) return previous.schema;
+      const root = await projectRoot(uri) ?? path.dirname(uri.fsPath);
+      const args = ['schema', uri.fsPath];
+      const result = open
+        ? await execute(setting('executablePath', uri), [...args, '--stdin', '--tolerant'], root, 15_000, open.getText())
+        : await execute(setting('executablePath', uri), args, root, 15_000);
+      if (result.code !== 0) return undefined;
+      const schema = parseSchema(result.stdout);
+      this.cache.set(uri.fsPath, {key, schema});
+      return schema;
+    } catch { return undefined; }
+  }
+  async index(root: string): Promise<{uri: vscode.Uri; schema: MintSchema}[]> {
+    const cached = this.indexes.get(root);
+    if (cached && cached.expires > Date.now()) return cached.values;
+    const files = await vscode.workspace.findFiles(new vscode.RelativePattern(root, '**/*.mint'), '**/{out,node_modules,.mint,.git}/**');
+    const values: {uri: vscode.Uri; schema: MintSchema}[] = [];
+    // Limit concurrent CLI processes on large projects.
+    for (let i = 0; i < files.length; i += 4) {
+      const batch = await Promise.all(files.slice(i, i + 4).map(async uri => ({uri, schema: await this.schema(uri)})));
+      for (const item of batch) if (item.schema) values.push({uri: item.uri, schema: item.schema});
+    }
+    this.indexes.set(root, {expires: Date.now() + 3000, values});
+    return values;
+  }
+  /**
+   * The project index with each schema's absolute path attached.
+   *
+   * The completion provider needs to match a *typed name* to a file that is
+   * usually not open, and to prefer the one in the same project. `index()`
+   * already walks every `.mint` on disk and asks the compiler for its schema;
+   * this only keeps the path alongside, which the cache holds anyway.
+   */
+  async indexed(root: string): Promise<{ fsPath: string; schema: MintSchema }[]> {
+    return (await this.index(root)).map(entry => ({fsPath: entry.uri.fsPath, schema: entry.schema}));
+  }
+  async withParent(uri: vscode.Uri): Promise<MintSchema | undefined> {
+    const schema = await this.schema(uri);
+    if (!schema) return schema;
+    const root = await projectRoot(uri);
+    if (!root) return schema;
+    const candidates = await this.index(root);
+    return composedSchema(schema, candidates.map(candidate => candidate.schema));
+  }
+}
+
+export function activate(context: vscode.ExtensionContext): void {
+  const schemas = new SchemaStore();
+  const diagnostics = vscode.languages.createDiagnosticCollection('mint');
+  const output = vscode.window.createOutputChannel('Mint');
+  const projectDiagnostics = new Map<string, vscode.Uri[]>();
+  const checks = new Map<string, number>();
+  const timers = new Map<string, NodeJS.Timeout>();
+  context.subscriptions.push(diagnostics, output, {dispose: () => { for (const timer of timers.values()) clearTimeout(timer); }});
+
+  async function selectedRoot(uri?: vscode.Uri): Promise<string | undefined> {
+    const root = await projectRoot(uri ?? activeUri());
+    if (!root) void vscode.window.showErrorMessage('Mint: no mint.config found for the active file or workspace.');
+    return root;
+  }
+  async function runTask(action: 'build' | 'watch', uri?: vscode.Uri): Promise<void> {
+    const root = await selectedRoot(uri); if (!root) return;
+    const args = ['build', root, ...(action === 'watch' ? ['--watch'] : [])];
+    const task = new vscode.Task({type:'mint', action}, vscode.TaskScope.Workspace, action === 'build' ? 'Mint: Build' : 'Mint: Watch', 'Mint',
+      new vscode.ProcessExecution(setting('executablePath', uri), args, {cwd: root}), []);
+    if (action === 'watch') task.isBackground = true;
+    await vscode.tasks.executeTask(task);
+  }
+  async function applyDiagnostics(root: string, items: MintDiagnostic[], isCurrent: () => boolean): Promise<void> {
+    const grouped = new Map<string, {uri: vscode.Uri; entries: MintDiagnostic[]}>();
+    for (const item of items) {
+      const uri = vscode.Uri.file(outputPath(root, item.file));
+      const key = uri.toString(); const group = grouped.get(key) ?? {uri, entries: []};
+      group.entries.push(item); grouped.set(key, group);
+    }
+    const sets = await Promise.all([...grouped.values()].map(async group => {
+      let document: vscode.TextDocument | undefined;
+      try { document = await vscode.workspace.openTextDocument(group.uri); } catch { /* retain location even if file no longer exists */ }
+      const values = group.entries.map(item => {
+        const line = Math.max(0, item.line - 1);
+        const actualLine = document ? Math.min(line, Math.max(0, document.lineCount - 1)) : line;
+        const text = document?.lineAt(actualLine).text ?? '';
+        const [character, end] = document ? diagnosticColumns(text, item) : [Math.max(0, item.column - 1), Math.max(item.column, (item.end_column ?? 0) - 1)];
+        const value = new vscode.Diagnostic(new vscode.Range(actualLine, character, actualLine, end), diagnosticMessage(item),
+          item.severity === 'warning' ? vscode.DiagnosticSeverity.Warning : item.severity === 'info' ? vscode.DiagnosticSeverity.Information : vscode.DiagnosticSeverity.Error);
+        value.code = item.code; value.source = 'Mint'; return value;
+      });
+      return {uri: group.uri, values};
+    }));
+    if (!isCurrent()) return;
+    for (const uri of projectDiagnostics.get(root) ?? []) diagnostics.delete(uri);
+    for (const set of sets) diagnostics.set(set.uri, set.values);
+    projectDiagnostics.set(root, sets.map(set => set.uri));
+  }
+  async function check(uri?: vscode.Uri, quiet = false): Promise<void> {
+    const root = await projectRoot(uri ?? activeUri());
+    if (!root) { if (!quiet) void vscode.window.showErrorMessage('Mint: no mint.config found.'); return; }
+    const sequence = (checks.get(root) ?? 0) + 1; checks.set(root, sequence);
+    try {
+      const result = await execute(setting('executablePath', uri), ['check', root, '--message-format', 'json'], root);
+      if (checks.get(root) !== sequence) return;
+      if (result.code > 1) throw new Error(result.stderr.trim() || `mint check exited ${result.code}`);
+      const values = parseDiagnostics(result.stdout);
+      await applyDiagnostics(root, values, () => checks.get(root) === sequence);
+      if (checks.get(root) !== sequence) return;
+      if (!quiet) void vscode.window.showInformationMessage(`Mint check: ${values.length} diagnostic(s).`);
+    } catch (error) {
+      if (checks.get(root) !== sequence) return;
+      output.appendLine(`Mint check failed: ${String(error)}`);
+      if (!quiet) { output.show(true); void vscode.window.showErrorMessage(`Mint check failed: ${String(error)}`); }
+    }
+  }
+  context.subscriptions.push(
+    vscode.commands.registerCommand('mint.build', (uri?: vscode.Uri) => runTask('build', uri)),
+    vscode.commands.registerCommand('mint.watch', (uri?: vscode.Uri) => runTask('watch', uri)),
+    vscode.commands.registerCommand('mint.check', (uri?: vscode.Uri) => check(uri)),
+    vscode.workspace.onDidSaveTextDocument(document => {
+      if (document.uri.scheme !== 'file') return;
+      if (document.languageId === 'mint' || document.fileName.endsWith('mint.config') || document.fileName.endsWith('plugin.config')) schemas.clear();
+      if (document.languageId !== 'mint' || !vscode.workspace.getConfiguration('mint', document.uri).get<boolean>('checkOnSave', true)) return;
+      void projectRoot(document.uri).then(root => {
+        if (!root) return;
+        const old = timers.get(root); if (old) clearTimeout(old);
+        timers.set(root, setTimeout(() => { timers.delete(root); void check(document.uri, true); }, 350));
+      });
+    })
+  );
+
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider({language:'mint', scheme:'file'}, {
+    async provideCompletionItems(document, position) {
+      // A brand-new unsaved buffer has no file on disk yet; the store analyzes
+      // whatever the document holds, so it answers here too.
+      const schema = await schemas.withParent(document.uri); if (!schema) return [];
+      const line = document.lineAt(position.line).text;
+      const completion = connectCompletion(line, position.character, schema); if (!completion) return [];
+      // The handler is a member appended after the class body. When the cursor is
+      // at the very end of the document that append point is the same offset as
+      // the text being replaced, and VS Code applied the two edits in an order
+      // that spliced the handler into the callback (BUG F2); the plan folds them
+      // into one edit in that case.
+      const plan = planConnect(completion, position.line, document.lineCount,
+        document.lineAt(document.lineCount - 1).text.length);
+      const item = new vscode.CompletionItem(`Connect → ${completion.handler}`, vscode.CompletionItemKind.Method);
+      item.detail = `Connect ${completion.signal} and add a private handler`;
+      // Never let the editor's word filter hide the item: the typed text is
+      // `Con`, but the item label is `Connect → _onDamaged`.
+      item.filterText = `${completion.signal}:Connect`;
+      item.insertText = plan.replaceText;
+      item.range = new vscode.Range(position.line, plan.replaceStart, position.line, plan.replaceEnd);
+      if (plan.append) {
+        item.additionalTextEdits = [vscode.TextEdit.insert(
+          new vscode.Position(plan.append.line, plan.append.character), completion.declaration)];
+      }
+      return [item];
+    }
+  }, ':'));
+
+  // Remote names after `ClassName.`. A facade exports only the stubs, so the
+  // only members that exist on an opposite-side class are its remotes; offering
+  // anything else would suggest code the analyzer then rejects.
+  //
+  // BUG K: this used to pass the *current file's* schema and nothing else, so
+  // the identifier before the dot was parsed and then ignored — in Hud.mint,
+  // `Shop.` offered Hud's own remotes. The class named by the identifier is now
+  // looked up in the project index. The index is built from `.mint` files on
+  // disk, not from open documents, so it does not matter whether Shop.mint is
+  // open in another tab, which is what made the old behaviour look
+  // intermittent.
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider({language:'mint', scheme:'file'}, {
+    async provideCompletionItems(document, position) {
+      const own = await schemas.withParent(document.uri); if (!own) return [];
+      const line = document.lineAt(position.line).text;
+      const typed = parseRemoteIdentifier(line, position.character);
+      const root = await projectRoot(document.uri);
+      const entries = root ? await schemas.indexed(root) : [];
+      const resolved = typed ? resolveRemoteClass(typed.className, own, entries, root) : { className: '', via: 'none' as const, known: [] };
+      output.appendLine(`[completion] "${typed?.className ?? ''}" after "." in ${path.basename(document.uri.fsPath)} (${own.side}, class ${own.className ?? 'none'}); ` +
+        `files indexed ${entries.length}; resolved ${resolved.schema ? `${resolved.schema.className} (${resolved.schema.side}) via ${resolved.via}` : `no class (${resolved.via})`}; ` +
+        `known: ${resolved.known.join(', ') || 'none'}`);
+      if (!resolved.schema) return [];
+      // On a client, the class the identifier names is reached through its
+      // generated facade, whose surface is the replica API rather than the
+      // class's own members. Offered before the remote list because the two
+      // never overlap: a replicated class is `@server`, so it cannot be
+      // `@client` and declare server-to-client remotes.
+      const replica = replicaCompletion(line, position.character, resolved.schema, own.side);
+      if (replica) {
+        output.appendLine(`[completion] ${replica.className}: ${replica.items.length} replica member(s) ${replica.items.map((item) => item.name).join(', ')}`);
+        const replicaRange = new vscode.Range(position.line, replica.replaceStart, position.line, replica.replaceEnd);
+        return replica.items.map((entry) => {
+          const item = new vscode.CompletionItem(entry.name, vscode.CompletionItemKind.Property);
+          item.detail = `${replica.className}.${entry.name}${entry.detail}`;
+          item.documentation = new vscode.MarkdownString(
+            `The replica facade for \`${replica.className}\`, as a client sees it. Fields are read-only here; reach a replica through \`getById\` or \`onEach\`.`);
+          item.range = replicaRange;
+          item.filterText = entry.name;
+          item.sortText = `0_${entry.name}`;
+          return item;
+        });
+      }
+      const plan = remoteCompletion(line, position.character, resolved.schema, own.side);
+      if (!plan) {
+        // The class was found but nothing can be offered: either the name is
+        // this file's own class, where ordinary member completion applies, or
+        // no remote of it survived the side/direction filter. Both are silent
+        // empty popups otherwise, so both get a line.
+        const why = resolved.className === own.className
+          ? 'it is this file\'s own class, so ordinary member completion applies'
+          : 'no callable remote survived the side/direction filter';
+        output.appendLine(`[completion] ${resolved.className}: nothing offered — ${why}`);
+        return [];
+      }
+      output.appendLine(`[completion] ${plan.className}: ${plan.items.length} callable remote(s) ${plan.items.map((item) => item.name).join(', ')}`);
+      const range = new vscode.Range(position.line, plan.replaceStart, position.line, plan.replaceEnd);
+      return plan.items.map((remote) => {
+        const item = new vscode.CompletionItem(remote.name, vscode.CompletionItemKind.Method);
+        item.detail = `${plan.className}.${remote.name}${remote.detail}`;
+        item.documentation = new vscode.MarkdownString(
+          `\`@remote\` on \`${plan.className}\`. The facade exports this stub, so it is the only kind of member callable from here.`);
+        item.range = range;
+        // The identifier typed is `Shop` but the item is `Buy`, and VS Code
+        // filters items by what was typed after the dot. Without this the whole
+        // list can be hidden behind word-based suggestions from the same editor.
+        item.filterText = remote.name;
+        item.sortText = `0_${remote.name}`;
+        return item;
+      });
+    }
+  }, '.'));
+
+  // Schema-driven instance completion, including component-provided members and
+  // simply typed interface parameters. Unknown receivers are deliberately skipped.
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider({language:'mint', scheme:'file'}, {
+    async provideCompletionItems(document, position) {
+      const own = await schemas.withParent(document.uri), root = await projectRoot(document.uri);
+      if (!own || !root) return [];
+      const indexed = (await schemas.index(root)).map(entry => entry.schema);
+      const candidates = indexed.map(schema => composedSchema(schema, indexed));
+      const preceding = document.getText(new vscode.Range(new vscode.Position(0, 0), position));
+      const plan = memberCompletion(document.lineAt(position.line).text, position.character, own, candidates, preceding);
+      if (!plan) return [];
+      return plan.items.map(entry => {
+        const kind = entry.kind === 'method' ? vscode.CompletionItemKind.Method : entry.kind === 'signal' ? vscode.CompletionItemKind.Event : vscode.CompletionItemKind.Field;
+        const item = new vscode.CompletionItem(entry.name, kind);
+        item.range = new vscode.Range(position.line, plan.replaceStart, position.line, position.character);
+        return item;
+      });
+    }
+  }, '.', ':'));
+
+  // `@remote(...)` argument names and the `to` value. Both are closed sets the
+  // compiler checks, so a typo is caught in the editor instead of by `mint check`.
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider({language:'mint', scheme:'file'}, {
+    provideCompletionItems(document, position) {
+      const line = document.lineAt(position.line).text;
+      const plan = annotationCompletion(line, position.character); if (!plan) return [];
+      const range = new vscode.Range(position.line, plan.replaceStart, position.line, plan.replaceEnd);
+      return plan.items.map((entry) => {
+        const item = new vscode.CompletionItem(entry.name, vscode.CompletionItemKind.Property);
+        item.detail = entry.detail;
+        item.range = range;
+        return item;
+      });
+    }
+  }, '(', '=', ' '));
+
+  // `mintProperty` is a contributed token type (see package.json) whose
+  // `semanticTokenScopes` maps to Mint TextMate scopes first and to the generic
+  // property scopes only as a fallback. It is intentionally not the built-in
+  // `property`: a TextMate theme or a co-installed grammar can claim `property`,
+  // while `variable.other.property.mint` is ours alone.
+  const legend = new vscode.SemanticTokensLegend(['mintProperty'], []);
+  context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider({language:'mint', scheme:'file'}, {
+    async provideDocumentSemanticTokens(document) {
+      const builder = new vscode.SemanticTokensBuilder(legend);
+      const schema = await schemas.withParent(document.uri);
+      if (schema) for (const token of fieldTokens(document.getText(), schema)) builder.push(token.line, token.character, token.length, 0, 0);
+      return builder.build();
+    }
+  }, legend));
+
+  context.subscriptions.push(vscode.languages.registerDefinitionProvider({language:'mint', scheme:'file'}, {
+    async provideDefinition(document, position) {
+      const range = document.getWordRangeAtPosition(position); if (!range || !isBareReference(document.getText(), position.line, position.character)) return undefined;
+      const word = document.getText(range), own = await schemas.withParent(document.uri), root = await projectRoot(document.uri);
+      if (!own || !root || own.fields.some(f => f.name === word) || own.methods.some(m => m.name === word)) return undefined;
+      const candidates = (await schemas.index(root)).filter(item => item.schema.className === word && visible(own.side, item.schema.side));
+      candidates.sort((a, b) => Number(b.schema.side === own.side) - Number(a.schema.side === own.side));
+      const target = candidates[0]; if (!target) return undefined;
+      const targetDoc = await vscode.workspace.openTextDocument(target.uri);
+      for (let line = 0; line < targetDoc.lineCount; line++) {
+        const match = /^\s*(?:className|name|enum|struct)\s+([A-Za-z_]\w*)/.exec(targetDoc.lineAt(line).text);
+        if (match?.[1] === word) { const col = targetDoc.lineAt(line).text.indexOf(word, match.index); return new vscode.Location(target.uri, new vscode.Position(line, col)); }
+      }
+      return new vscode.Location(target.uri, new vscode.Position(0, 0));
+    }
+  }));
+
+  context.subscriptions.push(vscode.commands.registerCommand('mint.mapError', async () => {
+    const root = await selectedRoot(); if (!root) return;
+    const raw = await vscode.window.showInputBox({title:'Mint: Map Roblox Error', prompt:'Paste a Roblox stack location or generated .luau path:line[:column]'});
+    if (!raw) return;
+    const trace = parseTrace(raw);
+    if (!trace) { void vscode.window.showErrorMessage('Mint: could not parse the stack location.'); return; }
+    try {
+      let file = trace.path;
+      if (!/\.luau?$/i.test(file)) {
+        const config = await fs.readFile(path.join(root, 'mint.config'), 'utf8');
+        const project = /^\s*project\s*=\s*(.*?)\s*(?:--.*)?$/m.exec(config)?.[1] || 'default.project.json';
+        const map = await execute(setting('rojoPath'), ['sourcemap', project], root, 30_000);
+        if (map.code !== 0) throw new Error(map.stderr || 'Rojo sourcemap failed');
+        const resolved = resolveRojoPath(JSON.parse(map.stdout) as RojoNode, file);
+        if (!resolved) throw new Error('Roblox path was not found uniquely in the Rojo sourcemap. Paste a generated .luau path instead.');
+        file = resolved;
+      }
+      const generated = outputPath(root, file);
+      const mapped = await execute(setting('executablePath'), ['map', `${generated}:${trace.line}:${trace.column}`], root, 30_000);
+      if (mapped.code !== 0) throw new Error(mapped.stderr || 'mint map failed');
+      const location = parseTrace(mapped.stdout.trim());
+      if (!location) throw new Error('mint map returned an invalid location');
+      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(outputPath(root, location.path)));
+      const line = Math.min(Math.max(0, location.line - 1), Math.max(0, doc.lineCount - 1));
+      const column = utf16Column(doc.lineAt(line).text, location.column);
+      const editor = await vscode.window.showTextDocument(doc);
+      const position = new vscode.Position(line, column); editor.selection = new vscode.Selection(position, position);
+      editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenter);
+    } catch (error) { void vscode.window.showErrorMessage(`Mint map: ${String(error)}`); }
+  }));
+}
+export function deactivate(): void { /* VS Code disposes subscriptions. */ }

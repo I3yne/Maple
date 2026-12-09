@@ -1,0 +1,184 @@
+{
+  "note": "Hand-written text that scripts/site_gen.py merges with facts read from the code. The generator fails when an entry here names something that does not exist, or when something exists without an entry. Sources of the statements: README.md, docs/LANGUAGE.md, docs/LSP.md, docs/REPLICATION_R2.md, data/default.config and the code named on each page.",
+  "cli": {
+    "commands": {
+      "init": "Creates a project in `directory` (default: the current directory): `mint.config`, `default.project.json`, `src/Hello.mint`, `out/.luaurc`, a `.gitignore` and the Roblox type definitions in `definitions/`. The new `mint.config` has every key at its default, except `analyzer`, `definitions` and `typeStrict = true`. It stops without writing when one of those files already exists, and asks before creating anything. In a terminal it first asks which package manager to set up (the list comes from the supported package managers); when Wally is chosen, `Packages` is mapped in the fresh `default.project.json` automatically (no question), the folder is created with a `.gitkeep`, and `wally init` is attempted under a timeout (a placeholder `wally.toml` is written when it cannot run). The only package question left is `Create a ManualPackages folder?` (default No); a yes creates `ManualPackages/`, maps it and adds a `.gitkeep`. The `--packages` flag pre-answers the manager question (`none` or `wally`), `--manual-packages` creates and maps the `ManualPackages` folder without asking (it requires `--packages`, and is a usage error otherwise), and `--no-prompt` asks no questions at all — every unanswered question takes its default. Without a terminal (or without any of the flags), the classic layout is created without asking, byte-for-byte the old behaviour.",
+      "doctor": "Checks what a build and a check of this project need: the source directory, the Rojo project file, the definitions file, and the versions of luau-lsp and Rojo. When `wally.toml` is present it also runs the non-recursive top-level scan of `Packages/`, `ServerPackages/` and `DevPackages/` and prints a warning (without prompting) if any entry is not recognised as Wally output, alongside a one-line note for `MINT1608` manual entries in those folders. It exits with 2 when something required is missing or a tool has another version than the one Mint is pinned to (for Rojo only: same major and its second number within 3 of the pin's — `7.4.x` through `7.10.x` — satisfies, and the patch number does not matter; luau-lsp must match exactly).",
+      "setup": "Checks the external tools Mint uses — `luau-lsp` and `rojo` (required by `mint check`, `mint lsp` and `mint doctor`) and `rustc`, `cargo`, `rokit`, `wally` and `lune` (optional). Each tool is found on `PATH` and probed with `--version`; the report says what is present (path and version) and what is missing, and prints install instructions for the missing ones from each tool's official docs (the source is named, and none of the commands was run by Mint). Routes that need a prerequisite (Rokit, cargo) are shown only when that prerequisite was found; otherwise the line says what must be installed first. It also explains how Mint locates tools in non-standard places (`mint.config`'s `analyzer` for `luau-lsp`, the `rojo` server option for `mint lsp`, PATH otherwise) and how to put a directory on PATH for bash, zsh, fish and PowerShell. The command is read-only: nothing is installed, downloaded or written. Exit `1` when a required tool is missing or unusable; a version that differs from `mint doctor`'s pin is reported but does not fail (Rojo only: same major and its second number within 3 of the pin's satisfies — `7.4.x` through `7.10.x`). With `--message-format json` it prints a versioned, documented JSON shape.",
+      "check": "Builds the project, then runs luau-lsp on the generated Luau and reports what it finds at the `.mint` line and column. Needs luau-lsp and Rojo (Rojo provides the sourcemap). Known type errors of the unmodified vendored libraries (Trove, SignalPlus) are not diagnostics: one `note:` line says how many there are, and the JSON document lists them under `known_vendor`.",
+      "packages": "Lists the packages recorded in `mint-packages.json`: the alias, the `$path` it maps to, the realm and where the entry came from (`manual`, or the package manager's name and the dependency key). Every problem the strict reader finds is printed as a diagnostic (`MINT1601`, `MINT1602`, `MINT1603`), and the exit code is `1`; `MINT1608` manual-folder warnings and, when `wally.toml` is present, non-recursive top-level warnings for unrecognised entries in `Packages/`, `ServerPackages/` and `DevPackages/` are printed to standard error without prompting or changing the exit code. A missing `mint-packages.json` is not an error; it prints how to fill it with `mint packages sync`.",
+      "packages sync": "Installs Wally packages on disk and writes `mint-packages.json` from `wally.toml` in a ten-step order: (1) locate the project root and verify `mint.config`; (2) read `wally.toml` (when absent, skip the scan, install and link-file check, leave manual entries intact, and state that there is no `wally.toml` so nothing was installed); (3) read any existing `mint-packages.json` while skipping `MINT1602` missing-link-path checks — if the file cannot be read or is structurally invalid (`MINT1601`, `MINT1603`), stop before any scan or install and report that nothing was run or written; (4) non-recursively scan existing `Packages/`, `ServerPackages/` and `DevPackages/` folders by top-level entry name and type only (ignoring `_Index/`, never opening files or entering subfolders, recognising exact-case `<alias>.lua` and `<alias>.luau` against that realm's `wally.toml` table, and labelling `MINT1608` entries declared as `manual` in `mint-packages.json` — note that an unrecognised `.lua`/`.luau` file may also be a stale link file from a removed `wally.toml` dependency, or `Packages/.gitkeep` from `mint init --packages wally`); (5) when unrecognised entries are found, warn that `wally install` deletes and recreates those three folders and that Mint cannot prevent a later manual `wally install`, recommend `ManualPackages/`, and either ask `run wally install anyway? [y/N]` at an interactive terminal (default No) or skip `wally install` in non-interactive runs; (6) run `wally install` in the `wally.toml` directory every time unless `--check`, `--no-install`, no `wally.toml`, missing `wally`, or a No from the scan guard applies (live output, `stdin` null, and warning-only on missing or failing `wally` with the command, working directory, lookup/executable, `PATH` searched, Wally's output, a note that failure does not prove Wally is missing, and instructions to run `wally install` yourself); (7) check whether `<alias>.lua` or `<alias>.luau` exists for each mapped Wally dependency and print a non-fatal `note:` for any missing link files (`build`, `check`, `lsp` and `mint packages` keep reporting `MINT1602`); (8) merge and atomically write `mint-packages.json` (preserving manual entries, renames and `$path` edits, and removing stale entries only with `--remove-stale`); (9) at an interactive terminal when there is something to map, offer to insert missing `Packages` / `ManualPackages` mappings into the Rojo project file (`shared` -> `ReplicatedStorage`, `server` -> `ServerScriptService`, previewed before `[y/N]`); (10) print the summary and exit per D180 (`--check` runs steps 1–4 and 7 read-only, never prompts, runs `wally`, or writes files, and exits `1` when behind).",
+      "build": "Compiles `src/` to `out/`. A build reports every independent error in one run, ordered by file and line, and writes nothing if there is any error.",
+      "schema": "Prints what the compiler knows about one file as JSON. See [mint schema](./schema).",
+      "map": "Takes a position in a generated file, as a traceback prints it, and prints the `.mint` file, line and column it came from.",
+      "lints": "Lists every lint with its level in this project and the setting that decided it. See [Lints](./lints).",
+      "explain": "Prints the catalog entry of a diagnostic code: what it means, how certain Mint is, and the fix or the possible causes. See the [error catalog](./errors).",
+      "lsp": "Starts the language server on standard input and output. Editors start it; see [Language server options](./lsp).",
+      "--version": "Prints the name and version."
+    },
+    "flags": {
+      "check": {
+        "--message-format": "`human` (the default) or `json`, for editors and scripts.",
+        "--deny-warnings": "Warnings make the command fail."
+      },
+      "build": {
+        "--target": "`roblox` (the default) or `lune`, which writes output that runs headlessly in Lune.",
+        "--mode": "`debug` or `release`; overrides `mode` in `mint.config` for this build.",
+        "--deny-warnings": "Warnings make the build fail.",
+        "--verbose": "Also prints the start-up layers of the project's Systems, per side.",
+        "--watch": "Keeps running and rebuilds when a source file changes."
+      },
+      "schema": {
+        "--stdin": "Reads the source text from standard input; the path still names the file.",
+        "--tolerant": "Answers for text that does not parse completely, as an editor has while you type."
+      },
+      "lints": {
+        "--message-format": "`human` (the default) or `json`."
+      },
+      "lsp": {
+        "--stdio": "Accepted for editors that always pass it; standard input and output are used either way."
+      },
+      "packages sync": {
+        "--check": "Runs steps 1–4 and 7 read-only: scans Wally folders (printing warnings without prompting), checks expected link files, prints what the sync would do, never runs `wally install`, writes nothing, and exits with `1` when `mint-packages.json` is behind `wally.toml`.",
+        "--remove-stale": "Removes entries whose source dependency is gone from the manifest. Without it, stale entries are kept and reported. Removal only happens when a manifest was detected; without one, nothing is removed.",
+        "--no-install": "Skips the `wally install` step that otherwise runs before `mint-packages.json` is written. Use it when the packages on disk are managed by something else (CI without network, a mirrored registry). `--check` always skips it too. Wally deletes and recreates `Packages/`, `ServerPackages/` and `DevPackages/` on every run; without `--no-install` and without `--check`, `mint packages sync` scans those folders first (asking `[y/N]` at an interactive terminal or skipping install non-interactively if unrecognised entries are found) and then runs `wally install` before writing `mint-packages.json`."
+      },
+      "setup": {
+        "--message-format": "The output format; default: human. `json` prints a versioned document (`version: 1`) with every tool's status, path, version and the required/optional counts."
+      },
+      "init": {
+        "--packages": "`none` or `wally`. Pre-answers the package-manager question; `wally` maps the `Packages` folder in the fresh `default.project.json` (no question) and sets up Wally (`wally init` under a timeout, or a placeholder `wally.toml`).",
+        "--manual-packages": "Creates a `ManualPackages/` folder, maps it in `default.project.json` and adds a `.gitkeep`, for hand-made packages. Requires `--packages`; without a terminal (or with `--no-prompt`) nothing is asked and nothing is created without this flag.",
+        "--no-prompt": "Asks no questions at all; every unanswered question takes its default (manager: none, ManualPackages: No)."
+      }
+    }
+  },
+  "config": {
+    "src": "The directory of your `.mint` and `.luau` sources.",
+    "out": "The directory `mint build` writes. Its sub-directories `shared`, `server` and `client` are what Rojo syncs.",
+    "project": "The Rojo project file. Mint reads it to learn where each output side is placed in the game ([`MINT0602`](./errors#MINT0602) when it cannot).",
+    "cache": "The directory for Mint's cache and its `manifest.json`.",
+    "mode": "The build mode when `--mode` is not given. A debug build carries the checks and reports described in [Debugging](../guide/debugging); a release build carries none of them.",
+    "defaultSide": "The side of a class that has no `@server` or `@client`. With `none`, every class must say its side ([`MINT0905`](./errors#MINT0905)).",
+    "registry": "`eager` requires every class when the game starts; `lazy` requires a class the first time the registry is indexed with its name.",
+    "registryName": "The name of the generated registry module, one per side (`out/<side>/Classes.luau` by default).",
+    "bootstrap": "Whether Mint writes the scripts that start everything (`MintBootstrap.server.luau`, `MintBootstrap.client.luau`). With `false` you call the generated loader modules yourself; see [Lifecycle and ordering](../concepts/lifecycle).",
+    "clientWaitForChild": "Makes the `require` paths of client code use `:WaitForChild` chains. Off is the default that was run in Studio; with it on, the analyzer cannot resolve those paths statically.",
+    "useReadModifier": "Emits Luau's `read` property modifier on generated types. Leave it off: Roblox Studio's analyzer rejects it (`read keyword is illegal here`); only luau-lsp's new solver accepts it.",
+    "tagsStrict": "With `true`, a tag named in a `tags` or `tracked tags` header must be in the `tags` list below ([`MINT0731`](./errors#MINT0731)).",
+    "nativeScheduler": "Puts `--!native` on the generated Scheduler module only. See [Performance notes](../concepts/performance) for what was measured.",
+    "tags": "The project's known tag names, comma-separated. Used with `tagsStrict`.",
+    "startupWarnSeconds": "How long a start phase, or the start-up of one layer of Systems, may take before the runtime warns ([`MINT2109`](./errors#MINT2109), [`MINT2110`](./errors#MINT2110)).",
+    "shutdownTimeout": "The total time, in seconds, that the shutdown of all Systems may take on the server.",
+    "analyzer": "The luau-lsp program `mint check` and `mint lsp` run: a name on `PATH` or a path relative to the project.",
+    "analyzerFlags": "Luau flags passed on to `luau-lsp analyze`, comma-separated, for example `LuauSolverV2=true` for the new type solver.",
+    "typeStrict": "With `true`, luau-lsp checks every file that has no mode comment of its own in strict mode. It changes what is reported and no generated code. A build of such a project writes `out/.luaurc` (strict) when that file is missing, and never changes one that exists. `mint init` writes `true` into a new project.",
+    "definitions": "The Roblox type definitions file given to luau-lsp. `mint init` copies one into the project.",
+    "plugins": "The plugins this project uses, comma-separated. See [Plugins](./plugins).",
+    "allowFakeVendor": "Accepted by the parser. No code of this version of the compiler reads it.",
+    "remoteBackend": "How `@remote` calls travel. `remoteevent` is the only backend; `buffer` is accepted and reports that it is not implemented.",
+    "remoteFolder": "The name of the folder in `ReplicatedStorage` that holds the remote instances.",
+    "remoteRate": "The rate limit of each remote, per player: this many calls per `remoteWindow`.",
+    "remoteWindow": "The length of the rate-limit window, in seconds.",
+    "remoteMaxString": "The longest string a remote parameter may carry when the parameter sets no bound of its own.",
+    "remoteMaxArray": "The longest array a remote parameter may carry when the parameter sets no bound of its own.",
+    "remoteTimeout": "How long, in seconds, a request waits for its answer before it returns `nil`.",
+    "replicationRate": "How often replicated fields are sent, in Hz. A class can override it with `@replicated(rate = n)`.",
+    "replicationSnapshotChunk": "How many objects one message of the join snapshot carries.",
+    "replicationMaxBatchValues": "A batch with more values than this is split into several messages.",
+    "replicationAudit": "Debug builds only: the seconds between passes that look for replicated fields changed without an instrumented write. `0` switches the audit off.",
+    "replicationReport": "Debug builds only: the seconds between replication traffic reports. `0` switches them off.",
+    "lints": "The lint preset: `relaxed`, `default` or `strict`. See [Lints](./lints)."
+  },
+  "plugins": {
+    "builtin": {
+      "input": "The client module `Input`: named actions bound to keys, buttons and touch buttons, with a signal per action. See the [Input guide](../guide/input).",
+      "component": "The annotation `@component(\"Tag\")` and the module `ComponentService`: an object is created for every Roblox instance that carries a CollectionService tag and destroyed when the tag or the instance goes away. See [Components and composition](../guide/components).",
+      "replication": "The annotations `@remote`, `@replicated` and `@bind`, and the module `Net`. See [Remotes](../guide/remotes), [Replicated fields](../guide/replicated-fields) and [Client views](../guide/views)."
+    },
+    "keys": {
+      "name": "Required. Must equal the directory name and be a valid identifier.",
+      "annotations": "Annotations the plugin defines, as `name:field`, `name:func` or `name:class`, comma-separated. The names of Mint's own annotations (`ready`, `server`, `client`, `remote`, `replicated`, `bind`) are refused. An annotation does nothing unless a hook or epilogue template of the plugin reads it.",
+      "provides": "Luau modules the plugin adds to the output, as `Name:shared|server|client:path`, with the path relative to the plugin directory. The file is copied verbatim once a class references the module by name.",
+      "adds.field": "Injects a field into every class in the project whose parent is exactly `Object`, as `name:Type`. No annotation gate and no opt-out; classes with `extends` are skipped.",
+      "hook.init": "A template file whose result is inserted into the constructor of every class, before `_init`, per instance.",
+      "hook.ready": "A template file whose result is inserted into the ready phase of every class (after `_init`, in a spawned thread).",
+      "hook.destroy": "A template file whose result is inserted into the destruction of every class (inside `Destroy()`, re-entry guarded).",
+      "hook.epilogue": "A template file whose result is appended at the end of the generated module of every class, at require time.",
+      "templates": "Further template files of the plugin, rendered at the epilogue position for every class.",
+      "requires": "Other plugins this one needs, comma-separated. Validation only; it does not change the order plugins run in."
+    },
+    "note": "The descriptor format is small and has changed between rounds of the project. The gate parses the descriptors of the two built-in reference copies and of the `audit` example with the real `mint` (as project plugins in a temporary directory) and builds the example on every run; a plugin of your own beyond that is on its own. [How plugins work](../concepts/plugins) explains the model; [plugin.config](./plugin-config) is the hand-written reference with every key, the template language and the error catalog; [Built-in plugins](./plugins-built-in) documents the three compiled-in plugins; [Write your own plugin](../guide/write-a-plugin) is a copy-paste guide with the tested example in `examples/plugin/`. A plugin file may not exceed one megabyte."
+  },
+  "lsp": {
+    "options": {
+      "debounceMs": "`0` checks at once. Values above 10000 are read as 10000.",
+      "onChange": "The only value with an effect is `\"all\"`. Without it those lints appear after a save.",
+      "buildOnSave": "",
+      "luauLsp": "With `false`, the server reports Mint's own diagnostics only.",
+      "luauDiagnostics": "Values: `\"on-save\"` (withhold `luau-lsp` diagnostics on unsaved edits until save), `\"live\"` (show them as you type), or `\"build-only\"` (report them only in `mint check` and `mint build`). An invalid value logs a warning and falls back to `\"on-save\"`.",
+      "bodyCompletion": "",
+      "inlayHints": "Accepts `true`, `false`, or an object (`enabled`, `variableTypes`, `fieldTypes`, `parameterNames`, `parameterTypes`, `functionReturnTypes`, `typeHintMaxLength`). With `false` (or `{\"enabled\": false}`), the capability is not announced.",
+      "rojo": "A name on `PATH` or a path.",
+      "trace": "Lines are appended to the file; with `stderr` each line starts with `mint lsp trace:`."
+    },
+    "note": "How to hand these options to a particular editor is in [Editor setup](../guide/editor)."
+  },
+  "schema": {
+    "sample": "examples/basic/src/server/ScoreManager.mint",
+    "keys": {
+      "schemaVersion": "The version of this format.",
+      "name": "The name the file is known by: its `className`, or the file name.",
+      "file": "The path as it was given.",
+      "side": "`shared`, `server` or `client`.",
+      "explicitSide": "Whether the file says its side with `@server` or `@client`, rather than taking the project's default.",
+      "parent": "The parent class; `Object` when the file has no `extends`.",
+      "className": "The declared class name.",
+      "tags": "The static tags of the `tags` header.",
+      "dynamicTags": "Whether the file has `dynamic tags`.",
+      "trackedTags": "The tags of the `tracked tags` header.",
+      "annotations": "Annotations on the class header.",
+      "annotationArgs": "The arguments of those annotations.",
+      "fields": "One entry per `var`: name, declared type, modifiers, annotations and line.",
+      "methods": "One entry per `func`: name, kind (`public`, `private`, `static` and so on), parameters with their types and defaults, return type, annotations and line.",
+      "signals": "One entry per `signal`.",
+      "ons": "One entry per `on` handler.",
+      "usesMaid": "Whether the file mentions `maid`."
+    },
+    "optionalKeys": {
+      "fileKind": "Present for a data file; `interface` for an interface file.",
+      "components": "The components named by `use`, with their positions.",
+      "implements": "The interfaces named by `implements`, with their positions.",
+      "ownedFields": "The `has` fields, with the methods they delegate.",
+      "requirements": "In a component: the `requires var` and `requires func` lines, what the host must provide."
+    }
+  },
+  "setup": {
+    "intro": "This page tells you what each external tool a Mint command starts (or needs) is for, what to install, and how the install routes are printed. `mint setup` prints the same routes on your machine for the tools that are missing there; prefer it — this page is generated from the same tool table the command uses (`crates/mint-cli/src/tools.rs`) on every gate run, and a page that differs from what the command prints fails the gate.",
+    "readonly": "`mint setup` installs nothing, downloads nothing and writes nothing. It finds each tool on `PATH` (the only place it looks), probes it with `--version` under a five-second timeout, and then tells you what it found and how to get what is missing — from each tool's official documentation, with the source named per route. No install command on this page or in the command's output was run in this sandbox; every one is taken from the documentation of the tool it installs, fetched 2026-12-01.",
+    "semantics": [
+      "`found`: the tool is on `PATH` and `--version` exited `0`. The report prints the version it saw and the path it used.",
+      "`missing`: the tool is not on `PATH`. **This does not prove it is not installed** — mint setup only looks on `PATH`. A program installed in `/opt/tools/bin` is missing to it until that directory is on `PATH` (or, for the luau-lsp used by `mint check`, until `analyzer` in `mint.config` names it).",
+      "`unusable`: the tool is on `PATH` but `--version` failed or timed out. A missing or unusable **required** tool is a finding (exit `1`); a missing optional tool only means some feature will not work.",
+      "A version that differs from `mint doctor`'s pin is printed next to the found version, never as an error: `mint setup` says what is, `mint doctor` enforces the pin.",
+      "The luau-lsp that `mint check` and `mint lsp` run is the one named in `mint.config`'s `analyzer` key (a bare word looks it up on `PATH`; a path names it directly). This page reports what is on `PATH`, which is what `mint setup` checks."
+    ],
+    "routes_lead": "The routes below are exactly what `mint setup` prints for a missing tool, per tool, with the source named for each route. At a terminal, `mint setup` shows a route only for a tool that is missing, and a route whose prerequisite was not found prints one line instead of the commands — `needs <prerequisite>, which was not found; see the <prerequisite> section first.` — so install the prerequisite first (for example `rokit`, or `cargo` to build from source) and run `mint setup` again. Every route comes from the official documentation of the tool; none of these commands was run in this sandbox (the gate does run `mint setup` itself).",
+    "nonstandard": "Mint finds tools in exactly these places, and nowhere else: the luau-lsp for `mint check` and `mint lsp` is read from `mint.config`'s `analyzer` key (a path, or a bare word looked up on `PATH`, or a path relative to the project root — `mint init` writes `luau-lsp`); the `rojo` used by `mint lsp` is the server option `rojo` (default: `rojo`) set by the editor (for example a `rojo` server option in the editor configuration); the `rojo` used by `mint check`, everything else `mint doctor` checks, and every tool in the required and optional tables above are found on `PATH` only. If a tool lives somewhere else, either point at it through the overrides above, or put its directory on `PATH` — there is no other override, and `mint setup` does not add one. The lines to add a directory to `PATH`, for each common shell (open a new shell afterwards):",
+    "path_lines": [
+      "```sh",
+      "# bash (~/.bashrc):     export PATH=\"$HOME/tools/bin:$PATH\"",
+      "# zsh (~/.zshrc):       export PATH=\"$HOME/tools/bin:$PATH\"   # .zshrc is sourced for interactive shells (the zsh source tree documents this in StartupFiles/zshrc)",
+      "# fish (config.fish):   fish_add_path ~/tools/bin              # fish docs: fish_add_path",
+      "# PowerShell ($PROFILE): $env:PATH = \"C:\\tools\\bin;$env:PATH\"  # $PROFILE is the CurrentUserCurrentHost profile; the PowerShell docs, about_Profiles and about_Environment_Variables",
+      "```",
+      "",
+      "The `bash` line is the standard POSIX form; the bash manual was not fetched from this sandbox. The others name the documentation they come from. None was run here."
+    ],
+    "pins": "`mint doctor` compares the versions it finds against the pins `mint setup` reports. luau-lsp must match exactly (`1.70.1` today). Rojo is tolerated within the same major and a second number within three of the pin — `7.4.x` through `7.10.x` against the `7.7.1` pin satisfy it, and the patch number does not matter; anything else is a finding. Other tools are never version-checked. A project that needs a different luau-lsp can name its binary in `analyzer`; nothing else changes.",
+    "json": "For editors and other programs, `--message-format json` prints a versioned JSON document: `version` (currently `1`), `os`, the two tool groups with per-tool `name`, `required`, `commands`, `status` (`found`, `missing`, `unusable`), `path`, `version`, `pinned` and `detail` (the reason, only when unusable), and the `required`/`optional` found/total counts. The field names are stable; new keys may only be added with a `version` bump (see `docs/DECISIONS.md` D186). The document below is the golden file `crates/mint-cli/tests/golden/setup-json.json`, which the unit tests pin byte for byte:",
+    "verified": "On Linux this project's checks all run, including the three commands this page documents, and `mint setup` was run in development here. On Windows the compiler builds and its Rust tests run in CI, but the rest of the checks do not; on macOS nothing has been tried. The install commands above come from the tools' documentation, named per route; no route was executed in this sandbox. What is verified about the tools themselves (and by whom) is on the [verification status](../project/verification) page.",
+    "see_also": "See also: [Install](./index), [Your first project](./first-project), [mint init in detail](./init), [mint doctor and mint setup in the command line reference](../reference/cli#doctor), [Verification status](../project/verification).",
+    "walk": "A run, in order: (1) the tool table is read — silent, nothing to see; (2) every tool in the table is found on `PATH` and probed with `--version` under a five-second timeout, required and optional alike; (3) the report prints the `Required` group first and then the `Optional` group — one line per tool, with the version and path (`found`), or `MISSING — needed by: …`, or `UNUSABLE — <name> --version failed: …`; a found tool whose version differs from `mint doctor`'s pin also prints a `note:` line under it (only `luau-lsp` and `rojo` have pins); (4) if nothing is missing, it prints `Every tool Mint uses is present.` — otherwise it prints `Installing what is missing (<OS>).` and one section per missing tool with the routes below, each with its `source:` line, or `(no install route is documented for this tool in this output)` when there is none; (5) last, always, it prints `Tools in a non-standard place. Mint finds tools like this today, and nothing else:` and the override and PATH text quoted below. The `MISSING`, `UNUSABLE`, `Every tool Mint uses is present.`, `Installing what is missing (` and `Tools in a non-standard place.` fragments, and the PATH lines quoted below, are asserted to appear in the command's source on every gate run — the generator fails rather than publish changed wording. The three lines above are the three shapes you will see, with the variable parts in angle brackets."
+  }
+}

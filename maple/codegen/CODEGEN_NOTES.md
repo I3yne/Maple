@@ -1,6 +1,6 @@
 # CODEGEN_NOTES.md — what the Round 1 emitter must produce (M3 golden output)
 
-**Status:** Round 0 does not run a compiler. Each `features/<name>/` directory holds:
+**Status:** Round 0 does not run a compiler. Each `maple/golden/<nn>-<name>/` directory holds:
 
 | file | role |
 |---|---|

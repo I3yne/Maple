@@ -1,0 +1,22 @@
+--!strict
+-- GOLDEN OUTPUT (hand-written, M3) for maple/golden/10-startup/input.mple.
+local Scheduler = require("../../runtime/scheduler")
+local EventStore = require("../../runtime/events")
+
+local Gen = {}
+
+function Gen.build(world: any, runService: any, opts: any?)
+	opts = opts or {}
+	local events = EventStore.new()
+	events:declare("Tick")
+	local sched = Scheduler.new({ runService = runService, side = opts.side or "server" })
+	sched:declareStartup({ "PreStartup", "Startup", "PostStartup", "Ready" })
+	-- file list of Ready in (path, line) order
+	sched:registerStartup("Ready", "maple/golden/10-startup/input.mple:12", function()
+		events:post("Tick", { id = 99 })
+	end)
+	sched:connect()
+	return { scheduler = sched, events = events }
+end
+
+return Gen

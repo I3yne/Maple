@@ -92,7 +92,7 @@ Run **48424311710** (head `3520c0a`, PR #1) — `gh run view` per job:
 | Docs site | success |
 | Catalog and extension | success |
 
-Run conclusion: **success** (6/6). Accepted red jobs: none. Head at this record: `3520c0a` (docs-only commit after the run above; its run is checked below when it completes).
+Run conclusion: **success** (6/6). Accepted red jobs: none. Final head `bb6789c` (this docs-only commit): run **48429743423** — conclusion **success**, 6/6 jobs (Rust ubuntu ✅, Rust windows ✅, Maple gate ✅, Zed ✅, Docs site ✅, Catalog ✅). PR #1 head = `bb6789c`; main untouched; not merged.
 
 ### 7. Owner checks to run next
 

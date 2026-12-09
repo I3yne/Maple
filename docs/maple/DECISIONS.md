@@ -62,3 +62,50 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Reason:** no Mint file changes, no job dropped, and the check keeps its real meaning (the grammar tree in this repo must match the commit Zed builds).
 - **Affects:** `.github/workflows/ci.yml`, `docs/maple/OWNER_CHECKS.md` (local pre-step), gate runs.
 - **Unknown:** whether every other `zed_check` check passes in this layout (observed in A6).
+
+## D008 — Struct/entity name matching and annotation checks (2026-12-09, M2, O-01)
+
+- **Question:** How does `entity slime { … }` find its struct, and does `local e: Slime = entity { … }` check anything?
+- **Choice:** Name match **ignoring the case of the first letter** (`slime` ↔ `Slime`), per the supervising chat's reading the owner told us to log. Anonymous `entity { … }` has no struct check. **`local e: Slime = entity { … }` performs an explicit check** (annotation names a struct; provided components must fit the struct's fields; extra components are allowed).
+- **Reason:** O-01 fixes by-name matching and leaves the annotation case to us; an annotation that silently means nothing would be a trap.
+- **Affects:** SPEC §2.5, diagnostic `MAPLE0503`, M3 golden feature 3. **Unknown:** whether the owner wants first-letter-only case folding vs full case-insensitivity.
+
+## D009 — Reproducible order inside a phase (2026-12-09, M2, O-05)
+
+- **Question:** O-05 forbids promising an order inside a phase but requires the implementation to behave the same on every run.
+- **Choice:** Sort handlers by `(file path lexicographic, line ascending)`; systems by their declaration site. Documented as an implementation detail with an explicit "do not rely on it" note.
+- **Reason:** stable, cheap, no hidden state; matches "user who needs order declares another phase".
+- **Affects:** SPEC §7.2/§7.5, M4 scheduler sort, docs. **Unknown:** nothing material.
+
+## D010 — Built-in instance component name = `InstanceRef` (2026-12-09, M2, O-07)
+
+- **Question:** O-07 leaves the built-in component name open (`Ref`, `InstanceRef`, …) and requires checking collisions with Roblox globals and the "component name = type name" rule.
+- **Evidence:** `Ref` is a plausible user type name; `Instance` collides with the Roblox global `Instance`; jecs exports checked (B1/Q-list export table `jecs.luau:8229-8290`) — `InstanceRef` collides with none.
+- **Choice:** **`InstanceRef`** (also the supervising recommendation).
+- **Affects:** SPEC §10, M3 feature 12, M4 binding module. **Unknown:** none.
+
+## D011 — Optional query terms are implemented with `get`, not a jecs modifier (2026-12-09, M2, Q4)
+
+- **Question:** The grammar has `?T` (O-04 lists `?` as a prefix) but jecs has no optional term (Q4 run).
+- **Choice:** Generate the loop over the required terms only and bind `?T` as `world:get(e, T)` (nil when absent). Read-only stays compile-time only (Q4: no jecs read-only).
+- **Reason:** correct on stock jecs, readable output, no runtime hacks.
+- **Affects:** SPEC §4.3, CODEGEN_NOTES (M3). **Unknown:** performance of `get` in hot loops (BACKLOG: measure).
+
+## D012 — Side declaration is a file attribute (2026-12-09, M2)
+
+- **Question:** The plan requires side-sensitive diagnostics but the draft (absent) defined no side spelling.
+- **Choice:** `@server` / `@client` own-line or inline file attribute; neither = shared. `@world`/`@schedule` files may carry it too.
+- **Reason:** follows Mint's side model (shared/server/client, `data/sides.json`) with the least new syntax.
+- **Affects:** SPEC §1.2, parser (Round 1), diagnostics `MAPLE0502`. **Unknown:** whether the owner had a different spelling in the draft.
+
+## D013 — Event audiences for `emit … to/except` (2026-12-09, M2)
+
+- **Question:** The plan quotes `emit ... to/except` but the draft is absent.
+- **Choice:** Minimum audience vocabulary `all | server | client | <entity or query set>`; `except` subtracts. Provisional — listed as owner decision N2 in SPEC §13.
+- **Affects:** SPEC §8, M3 feature 10, M4 event buffers. **Unknown:** the draft's actual vocabulary (file missing).
+
+## D014 — Diagnostic codes are provisional (2026-12-09, M2)
+
+- **Question:** The spec needs codes for new errors before the rename (M5) exists.
+- **Choice:** Provisional `MAPLE05xx` block in SPEC §15; final numbering confirmed in Round 1 against Mint's catalog layout; M5 owns the prefix decision.
+- **Affects:** SPEC §15 only this round. **Unknown:** final codes.

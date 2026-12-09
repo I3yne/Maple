@@ -8,8 +8,11 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 status=0
 
+# Mint's script must run with `scripts/` as its dirname (it resolves sibling
+# scripts relative to its own path after cd'ing to its root), so invoke it the
+# way it was written to be invoked: from inside docs/MINT. File unchanged.
 echo "== Mint gate (docs/MINT/scripts/check-all.sh, unchanged) =="
-bash docs/MINT/scripts/check-all.sh || status=$?
+(cd docs/MINT && bash scripts/check-all.sh) || status=$?
 
 echo
 echo "== Maple checks =="

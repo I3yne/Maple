@@ -29,8 +29,34 @@ jobs:
       - name: Install Mint tools (pinned)
         working-directory: docs/MINT
         run: bash scripts/setup-tools.sh
+      # Mint's gate runs zed_check.py, which needs the Python tree-sitter
+      # binding (exit 2 without it) and the grammar commit named in
+      # zed/extension.toml. The import squashed Mint's history, so prefetch
+      # that commit from upstream Mint (D007).
+      - name: Zed tools and grammar commit (D007)
+        working-directory: docs/MINT
+        run: |
+          bash scripts/setup-zed-tools.sh
+          REV=$(grep -oP '(?<=^rev = ")[0-9a-f]{40}' zed/extension.toml)
+          git fetch --depth 1 https://github.com/I3yne/Mint "$REV"
       - name: Run the gate
-        run: bash scripts/check-all.sh
+        run: |
+          set -o pipefail
+          bash scripts/check-all.sh 2>&1 | tee gate.log
+      - name: Gate failure tail
+        if: failure()
+        run: |
+          if [ -f gate.log ]; then
+            { echo '### Maple gate failure (tail)'; echo '```'; tail -n 120 gate.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep the gate log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maple-gate-log
+          path: gate.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   rust:
     name: Rust (${{ matrix.os }})
@@ -140,6 +166,13 @@ jobs:
           bash scripts/setup-zed-tools.sh
       - name: Build mint
         run: cargo build -p mint-cli
+      # The import squashed Mint's history; prefetch the grammar commit named
+      # in extension.toml from upstream Mint so check_rev can compare trees
+      # (D007).
+      - name: Grammar commit (D007)
+        run: |
+          REV=$(grep -oP '(?<=^rev = ")[0-9a-f]{40}' zed/extension.toml)
+          git fetch --depth 1 https://github.com/I3yne/Mint "$REV"
       - name: Grammar, queries and manifest
         env:
           MINT_ZED_REQUIRE_ALL: "1"

@@ -31,3 +31,34 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Reason:** these are Mint's owner-approved sandbox fallbacks (`docs/MINT/README.md:175`, `DECISIONS.md` D003 of Mint); inventing another path would create untracked facts.
 - **Affects:** tool versions recorded in spike A5; anything that depends on exact pins is labelled accordingly (e.g. luau-lsp analysis results may be from a source build — recorded per run).
 - **Still unknown:** whether the bootstrap completes in the time available (luau-lsp compiles from source).
+
+## D004 — Structural mutation inside query loops (2026-12-09, M0 Q12)
+
+- **Question:** The draft pattern `e.remove(Burning)` inside a `for e in query` loop — what does the language promise?
+- **Evidence:** spike `maple/spike/q12_iter_safety.luau` + `q15_followups.luau`: removing/deleting/adding on the **current** entity mid-loop is safe in all tested cases (no skips, no double visits, no errors); removing a **different** entity's component mid-loop is **unsafe** (one entity skipped, one visited twice); new matching entities do not join a running loop; jecs defers nothing (operations apply immediately).
+- **Choice:** The spec supports mutating/removing the **current** entity inside its own loop; mutating **other** entities' components inside a loop is documented as unsafe with the workaround (collect, apply after the loop). The compiler does not buffer or reorder silently (readable-output rule).
+- **Affects:** `SPEC.md` iteration-safety section, `CODEGEN_NOTES.md`, docs warnings. **Unknown:** behaviour of every other structural op combination (logged in BACKLOG).
+
+## D005 — Priority-based RunService APIs are not `schedule` targets (2026-12-09, M0 Q15b)
+
+- **Question:** Should `schedule` map to `BindToRenderStep` / `BindToSimulation` / `BindToAnimation` (the priority/frequency callbacks)?
+- **Evidence:** official RunService page (fetched 2026-12-09): these take integer priorities with engine-defined tie-breaking ("randomly pick one to run first" for BindToRenderStep) and fixed frequencies.
+- **Choice:** **No.** `schedule` names events only. Priorities would contradict O-05 (no promised order inside a phase) and add a second ordering system; fixed-frequency stepping is covered by Maple's fixed-timestep feature instead.
+- **Affects:** SPEC `schedule` grammar/semantics. **Unknown:** whether users will later want frequency-limited handlers → BACKLOG.
+
+## D006 — `Rollback` is a usable `schedule` target, `Misprediction` and `RobloxGuiFocusedChanged` are not (2026-12-09, M0 Q15c)
+
+- **Question:** Mint permanently gates all three (`data/events.json` `gated` list); the owner requires `schedule` to cover every **usable** RunService event.
+- **Evidence:** Mint's Studio verification 2026-11-05 (0.745) in `docs/MINT/docs/roblox-runservice-events.md`: `Misprediction` **cannot connect** from game code (capability `PluginOrOpenCloud`) → unusable; `RobloxGuiFocusedChanged` is `RobloxScriptSecurity` → unusable; `Rollback` **connects on both sides** but was never observed firing. Official page fetched 2026-12-09 confirms `Rollback` exists with `Security: None` and `time: double`.
+- **Choice:** `schedule` may name **8 events**: the 7 Mint exposes + `Rollback` (sides: both, per Studio connect test; caveat documented: no observed producer, handler may never fire). Naming `Misprediction` or `RobloxGuiFocusedChanged` is a compile-time diagnostic. This **supersedes Mint's gating for Maple** (Mint's own behaviour is untouched — it is a Maple decision about Maple's surface).
+- **Affects:** SPEC `schedule` coverage table, M4 scheduler event table, M3 golden feature 6 (one schedule per usable event).
+- **Unknown / owner review:** whether the owner wants `Rollback` excluded like Mint did (it is listed in the SPEC "Needs owner decision" if so — provisionally included).
+
+## D007 — Git-history-dependent Mint checks: prefetch instead of edit or drop (2026-12-09, M0 A4/CI)
+
+- **Question:** The import squashed Mint's history into one commit, so Mint's own `zed_check.py` `check_rev` (and the `Zed extension` CI job's "Grammar, queries and manifest" step) fail with `rev <hash> is not a commit of this repository`. Mint's files must not be edited (rule 5); the plan allows minimal workflow changes for repository-settings failures (rule 8).
+- **Evidence:** CI run 48403246880 annotations (Zed extension job): `git fetch --depth 1 origin 8c1e258f4717be96ec121c0d10c6ecac8ce6d758 failed … not a commit of this repository`. Local check: `git fetch --depth 1 https://github.com/I3yne/Mint 8c1e258…` succeeds and `git cat-file -e` then passes (run above).
+- **Choice:** Before checks that need it, **prefetch the grammar commit from the upstream Mint repository** (`git fetch --depth 1 https://github.com/I3yne/Mint <rev-from-zed/extension.toml>`) — in the adapted CI jobs (maple + zed) and documented for the local gate. Additionally the Maple-gate CI job runs `docs/MINT/scripts/setup-zed-tools.sh` because `zed_check.py` exits 2 without the Python tree-sitter binding (its own documented contract).
+- **Reason:** no Mint file changes, no job dropped, and the check keeps its real meaning (the grammar tree in this repo must match the commit Zed builds).
+- **Affects:** `.github/workflows/ci.yml`, `docs/maple/OWNER_CHECKS.md` (local pre-step), gate runs.
+- **Unknown:** whether every other `zed_check` check passes in this layout (observed in A6).

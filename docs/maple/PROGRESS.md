@@ -2,18 +2,13 @@
 
 ## Resume point (updated after every sub-step)
 
-- **Branch:** `round0-foundation` (from `origin/main` @ `4b36343`)
-- **PR:** to be opened after this first push (GitHub refuses a PR with no commits)
+- **Branch:** `round0-foundation` (from `origin/main` @ `4b36343`), PR #1 open (do not merge)
 - **Last commit:** (this commit)
-- **Current milestone:** M0 — A (environment) done; B mostly done; C in progress
-- **Next step:** M0 C — finish jecs Q-questions (Q1–Q14 source+Lune, Q15 RunService three-part survey) into `docs/maple/ROUND0_SPIKE.md`; meanwhile `setup-tools.sh` runs in background (luau-lsp source build; watch `/tmp/setup.log`)
-- **Half-done:** spike file started with A1–A4 and B1–B2; A5 (tool setup result) pending; B3 (jecs loads in Lune) pending on Lune
-- **Done this step:** D001–D003 recorded in `docs/maple/DECISIONS.md`; root `scripts/check-all.sh` v1 (Mint gate + Maple checks) created; root `.github/workflows/ci.yml` adapted (jobs: Maple gate, Rust (ubuntu/windows), Catalog and extension, Zed extension, Docs site); CI must be checked after push
-- **Skipped / findings so far:**
-  - `docs/maple/SPEC_DRAFT_v1.md` — **not found anywhere in the repo** (searched `find` + `git ls-tree -r HEAD` for `*SPEC*`; only hits are unrelated Mint files). The plan and inputs assume it exists; it was never committed. Recorded per plan rule; M2 will be built from `ROUND0_PLAN.md`, `ROUND0_INPUTS.md` and spike results only, and the M2 acceptance line about `git diff SPEC_DRAFT_v1.md` is vacuous. Not guessed at, not recreated.
-  - `docs/maple/MINT_SNAPSHOT.md` (read-first item 4) — also missing; recorded below.
-  - **Real layout vs plan:** the whole Mint project is imported under `docs/MINT/` (Cargo.toml, `crates/`, `runtime/`, `scripts/`, `tests/`, `site/`, …), not only its documents. Mint's docs are at `docs/MINT/docs/`. The gate is `docs/MINT/scripts/check-all.sh`, not repo-root `scripts/check-all.sh` (there is no repo-root `scripts/` yet).
-  - Sandbox tools: only `node v22.22.3` / `npm` present; `rustc`, `cargo`, `lune`, `luau-lsp`, `rojo`, `wally`, `stylua`, `selene` all absent (M0 A will confirm against Mint's pins).
+- **Current milestone:** M0 nearly done (A6 Mint-gate run still executing — watch `/tmp/gate-mint-m0.log`, process started from `nohup bash /home/user/Maple/docs/MINT/scripts/check-all.sh`); M1 written
+- **Next step:** (1) record A6 result in `ROUND0_SPIKE.md` when the local Mint gate finishes; (2) run the root gate `bash scripts/check-all.sh > /tmp/gate.log 2>&1; echo EXIT=$?` for the M0+M1 milestone and commit; (3) M2 — write `docs/maple/SPEC.md` from PLAN + INPUTS + spike (SPEC_DRAFT_v1.md does not exist anywhere — see below)
+- **Half-done:** CI run 48407464206 in progress (fixes D007: zed grammar-rev prefetch + setup-zed-tools in the Maple gate job + gate log artifact); previous run 48403246880: Rust(ubuntu/windows), Catalog, Docs site GREEN; Zed + Maple gate FAILED (causes diagnosed in D007 — expected green after this push)
+- **Tooling now available:** `docs/MINT/tools/{luau-lsp 1.70.1, lune 0.10.5, rojo 7.7.0}`, rustc/cargo 1.97.0 fallback via Mint setup (`SETUP_EXIT=0`, log `/tmp/setup.log`), Python tree-sitter binding installed (`setup-zed-tools.sh` EXIT=0), grammar commit `8c1e258…` prefetched from `https://github.com/I3yne/Mint` (D007)
+- **Skipped / findings so far:** (full list at top of file; new this step) M1 audit written to `docs/maple/MINT_AUDIT.md` (88/88 src files, 16 top-level dirs, 82 scripts, 15 runtime modules)
 
 ## Round 0 status table
 

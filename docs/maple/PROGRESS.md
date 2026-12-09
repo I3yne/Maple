@@ -45,4 +45,50 @@ never claim green without the real exit; skip-with-reason + record small choices
 
 ## Closeout
 
-(pending)
+_Final report uses AGENT_WORKFLOW §7 template. Gate: `bash scripts/check-all.sh > /tmp/gate.log 2>&1; echo EXIT=$?` → **EXIT=0** (log `/tmp/gate.log`, 3,977 lines, 0 `FAIL` lines; includes the unchanged Mint gate with `zed_check` 19 passed/1 skipped, all 12 golden tests, all 4 runtime tests, and `scripts/selftest-gate-fails.sh`). Head at writing: `6a95b99` (final CI result appended below after the last push)._
+
+### 1. Status table per milestone
+
+| milestone | commit(s) | decisions | proof |
+|---|---|---|---|
+| M0 spike | `2e9437c`+ … `099f38c` | D001–D007 | `docs/maple/ROUND0_SPIKE.md` A1–A7, B1–B3, C(Q1–Q15), D; every spike script exit 0 under `docs/MINT/tools/lune` |
+| M0 A6 gate | `099f38c`, `812bcbd` | D007, D015 | `/tmp/gate.log` **EXIT=0** (root cause of the first red: `zed_check` needs a git repo at `docs/MINT` → D015 nested repo via `scripts/prepare-mint-git.sh`) |
+| M1 audit | `ba6d6f3` | — | `docs/maple/MINT_AUDIT.md`: 16 dirs, 88/88 src files, 82 scripts, 15 runtime modules, 10 stages, 30 fixture dirs, cut list |
+| M2 spec | `44a9b23` | D008–D014 | `docs/maple/SPEC.md`: O-01..O-11 mapped, EBNF, C1–C24 claims with spike tags, MAPLE0501–0511, N1–N6 |
+| M3 golden | `524c4db`, `06bb8a6` | — | `maple/golden/01..12/` 12/12 PASS in the gate (log lines 3867–3922); `maple/codegen/CODEGEN_NOTES.md` |
+| M4 runtime | `18a46b1`, `6a95b99` | D004 evidence | `maple/runtime/{scheduler,events,observer,binding}.luau` red-first, 4/4 PASS in gate (lines 3925–3960); `docs/maple/REPLICATION_DESIGN.md` |
+| M5 rename | `0674df8` | D016 | `docs/maple/RENAME_PLAN.md`: 1,657 files, 182 `.mint`, 4,986 `.mint` occurrences, `MINT####` codes, env vars, order; no rename executed |
+| M6 housekeeping | this file + `6a95b99` | — | selftest `scripts/selftest-gate-fails.sh` (OK); status/owner tables above |
+
+### 2. Root cause per owner-reported problem
+
+No owner-reported problems yet (first run of the round). Self-found and fixed:
+`zed_check.fetch/rev` red on the import layout → D015 nested repo (test: gate zed leg green); golden dir location drifted from plan → moved to `maple/golden/<nn>-<name>/` (`06bb8a6`); SPEC hook line contradicted run evidence → corrected (`524c4db`).
+
+### 3. What changed (counts)
+
+Code: 4 runtime modules + 12 golden triples + harness + 3 scripts (`check-all.sh`, `prepare-mint-git.sh`, `selftest-gate-fails.sh`) + CI workflow. Docs: 9 files in `docs/maple/` (PROGRESS, SPIKE, DECISIONS D001–D016, MINT_AUDIT, SPEC, RENAME_PLAN, REPLICATION_DESIGN, this closeout). Checks: 16 Lune test files in the gate + 1 mutation selftest; Mint's gate unchanged (0 lines edited under `docs/MINT/`).
+
+### 4. Exit codes / public interfaces changed
+
+Gate script interface: none for the owner (`bash scripts/check-all.sh` as before); it now also runs the Maple legs. No program exit codes (no program).
+
+### 5. Not verified here / skipped / cut
+
+- **Not verified (owner, real tools):** Roblox Studio behaviour (side checks, RunService firing, real CollectionService), Zed editor load, VS Code extension, docs site in a browser, `luau-lsp` on the owner's machine. R0-01..R0-10 above.
+- **Skipped with reason:** `luau-lsp analyze maple/` as a gate leg — spike Q13 shows 2 known errors inside `vendor/jecs` under SolverV2 (0 in consumers); no clean baseline exists yet (Round 1 item). Environment: release-asset hosts, crates.io, rust-lang.org, log-download host blocked (D007-era; recorded in DECISIONS).
+- **Cut (plan §6 order):** only **M4 SignalPlus integration** — last in the cut order; reason: golden `12-signal` already pins the jecs hook semantics that matter (OnChange/on-set, in-place no-fire), and vendoring SignalPlus adds a second signal system without a consuming feature. Everything else (M5, all 12 golden features, instance binding, observer, REPLICATION_DESIGN) was kept.
+
+### 6. Real CI state of the final commit
+
+Appended after the last push (below) — per job, from `gh run view`.
+
+### 7. Owner checks to run next
+
+R0-01..R0-10 (section above), in order; R0-01 is the gate with EXIT=0.
+
+### 8. Questions for the owner
+
+1. RENAME_PLAN provisional names (`maple-core`, `.maple.toml`, `MAPLE####`) — confirm or override (D016).
+2. SPEC §13 provisional diagnostics + `[designed here]` constructs — accept or amend (R0-03).
+3. `net.allow` default-fail-closed toward the server (REPLICATION_DESIGN §4) — confirm.

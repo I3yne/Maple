@@ -109,3 +109,12 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Question:** The spec needs codes for new errors before the rename (M5) exists.
 - **Choice:** Provisional `MAPLE05xx` block in SPEC §15; final numbering confirmed in Round 1 against Mint's catalog layout; M5 owns the prefix decision.
 - **Affects:** SPEC §15 only this round. **Unknown:** final codes.
+
+## D015 — Nested git repository at docs/MINT for Mint's git-dependent checks (2026-12-09, M0/M1 follow-up)
+
+- **Question:** After D007, `zed_check.py` `rev` passes but `fetch` still fails: it clones `file://<docs/MINT>` and that path is not a git repository (in Mint's own repo `docs/MINT` *was* the repo root). Also `check_differential` needs `git ls-files` under `docs/MINT` to list the `.mint` files, and with a nested repo present every git command under `docs/MINT` resolves to the nested one.
+- **Options:** (a) leave the gate red (unacceptable — R0-01 needs a runnable gate); (b) edit Mint's zed_check (forbidden, rule 5); (c) create a **nested repository** at `docs/MINT` whose `mint-import` branch advertises the grammar commit (fetched from upstream Mint) and whose index holds the imported working tree.
+- **Choice:** **(c)** via a new Maple-owned script `scripts/prepare-mint-git.sh` (local + CI). The nested `.git` is gitignored at the repo root and never committed; no file under `docs/MINT` is modified; nested repo size ≈ 6 MB.
+- **Evidence:** after running it, `python3 scripts/zed_check.py` → exit 0, `16 Zed checks passed; 4 did NOT run` (SKIPs are passes without `MINT_ZED_REQUIRE_ALL`); outer `git status` stays clean.
+- **Affects:** root `.gitignore`, `.github/workflows/ci.yml`, owner check R0-01 pre-step.
+- **Unknown:** none material; if the owner dislikes a nested repo, the alternative is dropping the zed checks from the composed gate (would contradict "Mint gate unchanged").

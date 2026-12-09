@@ -29,16 +29,14 @@ jobs:
       - name: Install Mint tools (pinned)
         working-directory: docs/MINT
         run: bash scripts/setup-tools.sh
-      # Mint's gate runs zed_check.py, which needs the Python tree-sitter
-      # binding (exit 2 without it) and the grammar commit named in
-      # zed/extension.toml. The import squashed Mint's history, so prefetch
-      # that commit from upstream Mint (D007).
-      - name: Zed tools and grammar commit (D007)
+      # Mint's gate runs zed_check.py: it needs the Python tree-sitter binding
+      # (exit 2 without it) and a git repository at docs/MINT that advertises
+      # the grammar commit (D007/D015).
+      - name: Zed tools and docs/MINT git (D007/D015)
+        run: bash scripts/prepare-mint-git.sh
+      - name: Zed tools (binding)
         working-directory: docs/MINT
-        run: |
-          bash scripts/setup-zed-tools.sh
-          REV=$(grep -oP '(?<=^rev = ")[0-9a-f]{40}' zed/extension.toml)
-          git fetch --depth 1 https://github.com/I3yne/Mint "$REV"
+        run: bash scripts/setup-zed-tools.sh
       - name: Run the gate
         run: |
           set -o pipefail
@@ -166,13 +164,10 @@ jobs:
           bash scripts/setup-zed-tools.sh
       - name: Build mint
         run: cargo build -p mint-cli
-      # The import squashed Mint's history; prefetch the grammar commit named
-      # in extension.toml from upstream Mint so check_rev can compare trees
-      # (D007).
-      - name: Grammar commit (D007)
-        run: |
-          REV=$(grep -oP '(?<=^rev = ")[0-9a-f]{40}' zed/extension.toml)
-          git fetch --depth 1 https://github.com/I3yne/Mint "$REV"
+      # The import squashed Mint's history; prepare docs/MINT as a nested
+      # repository advertising the grammar commit (D007/D015).
+      - name: Grammar commit (D007/D015)
+        run: bash ../../scripts/prepare-mint-git.sh
       - name: Grammar, queries and manifest
         env:
           MINT_ZED_REQUIRE_ALL: "1"

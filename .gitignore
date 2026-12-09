@@ -1,0 +1,7 @@
+
+# Nested git repo Mint checks need at docs/MINT (scripts/prepare-mint-git.sh, D015)
+docs/MINT/.git/
+# Mint tool installs (gitignored by Mint itself too)
+docs/MINT/tools/
+# Gate logs
+gate.log

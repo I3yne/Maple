@@ -1,0 +1,207 @@
+# CI for this repository. The Mint import ships its own workflows at
+# docs/MINT/.github/workflows/ (byte-identical to upstream Mint); GitHub only
+# executes workflows from the repository root, so this file is a minimal
+# adaptation of docs/MINT/.github/workflows/ci.yml — jobs and steps are
+# unchanged except for working directories (see docs/maple/DECISIONS.md D001).
+# Mint's site.yml (Pages deploy) is deliberately not imported: Pages is off.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The Maple gate itself (scripts/check-all.sh): Mint's gate + Maple checks.
+  maple:
+    name: Maple gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Mint tools (pinned)
+        working-directory: docs/MINT
+        run: bash scripts/setup-tools.sh
+      - name: Run the gate
+        run: bash scripts/check-all.sh
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: docs/MINT
+    steps:
+      - uses: actions/checkout@v7
+      # rust-toolchain.toml names the version and the rustfmt and clippy components.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Format
+        run: cargo fmt --all -- --check
+      # No `--locked`: the committed Cargo.lock lacks three optional packages that
+      # are never built (borsh, bytes, cfg_aliases), so cargo adds them here (D134).
+      - name: Clippy
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tee -a test.log
+      # The same targets as the `cargo test` line of scripts/check-all.sh. That
+      # script also runs two tests that are ignored here because they need the
+      # real luau-lsp and Rojo (zed_snippets, lsp_body_real, lsp_hints_real). There are no
+      # doctests. This includes the language server tests
+      # (crates/mint-cli/tests/lsp_*.rs): scripted sessions against the real
+      # `mint lsp` process, the message fuzzer, and the luau-lsp proxy tests,
+      # which use a stand-in program (crates/fake-luau-lsp; there is no
+      # luau-lsp or Rojo here).
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --workspace --lib --bins --tests --no-fail-fast 2>&1 | tee test.log
+      # The output of each failed test as an annotation on the run, so a
+      # failure can be read without downloading the log.
+      - name: Name the failed tests
+        if: failure()
+        shell: bash
+        run: |
+          [ -f test.log ] || exit 0
+          awk '
+            /^---- .* stdout ----$/ { if (block != "") print block; block = $0; next }
+            /^failures:$/ { if (block != "") print block; block = "" }
+            block != "" { block = block "%0A" $0 }
+            END { if (block != "") print block }
+          ' test.log | cut -c1-3000 | head -n 9 | sed 's/^/::error::/'
+          awk '
+            /^error(\[|:)/ { if (eb != "") print eb; eb = $0; n = 1; next }
+            n > 0 && n < 8 { eb = eb "%0A" $0; n++; next }
+            END { if (eb != "") print eb }
+          ' test.log | head -n 9 | sed 's/^/::error::/' || true
+          grep -E '^error: test failed' test.log | head -n 5 | sed 's/^/::error::/' || true
+
+  catalog:
+    name: Catalog and extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs/MINT
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Error catalog and panic allowlist are current
+        run: |
+          python3 scripts/gen-errors.py --check
+          python3 scripts/check-panic-allowlist.py --check
+      - name: Extension tests
+        working-directory: docs/MINT/extension
+        run: |
+          npm ci
+          npm test
+
+  # The Zed extension (docs/MINT/zed/, docs/MINT/tree-sitter-mint/). Zed itself does not run here:
+  # the checks parse and query with Tree-sitter, and the last two steps compile
+  # the extension the way Zed does. What that leaves unproved is in docs/ZED.md.
+  zed:
+    name: Zed extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: docs/MINT
+    steps:
+      # Full history: extension.toml names the grammar by commit, and the
+      # checks read that commit.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Tree-sitter generator and Python binding
+        run: |
+          npm install -g tree-sitter-cli@0.25.10
+          tree-sitter --version
+          bash scripts/setup-zed-tools.sh
+      - name: Build mint
+        run: cargo build -p mint-cli
+      - name: Grammar, queries and manifest
+        env:
+          MINT_ZED_REQUIRE_ALL: "1"
+        run: python3 scripts/zed_check.py
+      # zed/ is its own package, not a workspace member. rust-toolchain.toml
+      # lists the wasm32-wasip2 target, the one Zed builds extensions for.
+      - name: Extension format, lints and unit tests
+        working-directory: docs/MINT/zed
+        run: |
+          cargo fmt -- --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Extension builds for WebAssembly
+        working-directory: docs/MINT/zed
+        run: |
+          cargo build --release --target wasm32-wasip2
+          ls -l target/wasm32-wasip2/release/mint_zed.wasm
+
+  # The documentation site (docs/MINT/site/). Builds it and runs every site check;
+  # the built site is kept as an artifact. Nothing is deployed from a pull
+  # request; deployment was Mint's site.yml and is not imported (D001).
+  site:
+    name: Docs site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: docs/MINT
+    steps:
+      # Full history: the site shows each page's last change (lastUpdated).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/MINT/site/package-lock.json
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      # Lune, for the `luau run` examples of the generated API reference (pinned;
+      # the same asset scripts/setup-tools.sh fetches). CI does not install Rojo
+      # or luau-lsp, so scripts/check-examples.sh stays a local gate — see the
+      # Round 14 M6 record in docs/PROGRESS.md for exactly why.
+      - name: Install Lune
+        run: |
+          curl -fL --connect-timeout 8 --max-time 90 https://github.com/lune-org/lune/releases/download/v0.11.1/lune-0.11.1-linux-x86_64.zip -o /tmp/lune.zip
+          mkdir -p tools && unzip -o /tmp/lune.zip -d tools >/dev/null && chmod +x tools/lune
+          echo "$PWD/tools" >> "$GITHUB_PATH"
+          tools/lune --version
+      # The snippet harness and the generators run the real compiler.
+      - name: Build mint
+        run: cargo build -p mint-cli
+      - name: Generators, snippets, locale rules, build, built-HTML checks
+        run: bash scripts/check-site.sh
+      # Keep the built site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site
+          path: docs/MINT/site/.vitepress/dist
+          # The path is under a dot directory, and upload-artifact leaves hidden
+          # files out unless told otherwise (its `include-hidden-files` input).
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

@@ -58,7 +58,7 @@ _Final report uses AGENT_WORKFLOW §7 template. Gate: `bash scripts/check-all.sh
 | M3 golden | `524c4db`, `06bb8a6` | — | `maple/golden/01..12/` 12/12 PASS in the gate (log lines 3867–3922); `maple/codegen/CODEGEN_NOTES.md` |
 | M4 runtime | `18a46b1`, `6a95b99` | D004 evidence | `maple/runtime/{scheduler,events,observer,binding}.luau` red-first, 4/4 PASS in gate (lines 3925–3960); `docs/maple/REPLICATION_DESIGN.md` |
 | M5 rename | `0674df8` | D016 | `docs/maple/RENAME_PLAN.md`: 1,657 files, 182 `.mint`, 4,986 `.mint` occurrences, `MINT####` codes, env vars, order; no rename executed |
-| M6 housekeeping | this file + `6a95b99` | — | selftest `scripts/selftest-gate-fails.sh` (OK); status/owner tables above |
+| M6 housekeeping | `6a95b99`, `8f1bf5e`, `3520c0a`, this commit | D017 | selftest `scripts/selftest-gate-fails.sh` (OK); closeout sections 1–8; status/owner tables |
 
 ### 2. Root cause per owner-reported problem
 
@@ -81,7 +81,18 @@ Gate script interface: none for the owner (`bash scripts/check-all.sh` as before
 
 ### 6. Real CI state of the final commit
 
-Appended after the last push (below) — per job, from `gh run view`.
+Run **48424311710** (head `3520c0a`, PR #1) — `gh run view` per job:
+
+| job | conclusion |
+|---|---|
+| Rust (ubuntu-latest) | success |
+| Rust (windows-latest) | success (first attempt on head `8f1bf5e` failed the Mint watch-timing test `strict_luaurc::watch_brings_the_file_back_on_the_next_rebuild` — classified flake, D017; fresh run passed) |
+| Maple gate | success |
+| Zed extension | success |
+| Docs site | success |
+| Catalog and extension | success |
+
+Run conclusion: **success** (6/6). Accepted red jobs: none. Head at this record: `3520c0a` (docs-only commit after the run above; its run is checked below when it completes).
 
 ### 7. Owner checks to run next
 

@@ -118,3 +118,10 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Evidence:** after running it, `python3 scripts/zed_check.py` → exit 0, `16 Zed checks passed; 4 did NOT run` (SKIPs are passes without `MINT_ZED_REQUIRE_ALL`); outer `git status` stays clean.
 - **Affects:** root `.gitignore`, `.github/workflows/ci.yml`, owner check R0-01 pre-step.
 - **Unknown:** none material; if the owner dislikes a nested repo, the alternative is dropping the zed checks from the composed gate (would contradict "Mint gate unchanged").
+
+## D016 — RENAME_PLAN proposals are provisional (2026-12-09, M5)
+
+- **Question:** what to call everything after the fork (crates, env vars, config file, diagnostics).
+- **Choice:** see `docs/maple/RENAME_PLAN.md` — rules + per-area inventory + execution order. Key provisional picks: `maple-core`/`maple-cli`, `tree-sitter-maple`, `MAPLE####` diagnostics, `MAPLE_*` env vars, `.maple.toml` config, `Maple*` runtime module names (each needs a Roblox-global collision check before applying, O-07). Upstream URLs (`github.com/I3yne/Mint`, grammar `rev`) are explicitly NOT renamed.
+- **Affects:** Round 1 rename execution; nothing in Round 0 (no rename executed — read-only rule).
+- **Unknown:** collision check for `Maple*` names against the Roblox API dump (deferred to Round 1 step 4).

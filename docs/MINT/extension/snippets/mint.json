@@ -1,0 +1,203 @@
+{
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "--!strict",
+      "className ${1:Name}",
+      "",
+      "func _init(${2})",
+      "\t$0",
+      "end"
+    ],
+    "description": "Mint class skeleton"
+  },
+  "Function": {
+    "prefix": "func",
+    "body": [
+      "func ${1:Name}(${2})${3}",
+      "\t$0",
+      "end"
+    ]
+  },
+  "Signal": {
+    "prefix": "signal",
+    "body": [
+      "signal ${1:Changed}(${2:value: number})"
+    ]
+  },
+  "Event handler": {
+    "prefix": "on",
+    "body": [
+      "on ${1:Heartbeat}(${2:deltaTime: number})",
+      "\t$0",
+      "end"
+    ]
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:State}",
+      "\t${2:Idle}",
+      "\t${3:Running}",
+      "end"
+    ]
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Stats}",
+      "\t${2:health}: ${3:number} = ${4:100}",
+      "end"
+    ]
+  },
+  "Match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value}",
+      "\tcase ${2:State.Idle} then",
+      "\t\t$0",
+      "end"
+    ]
+  },
+  "Remote (client to server)": {
+    "prefix": "remote",
+    "body": [
+      "@remote",
+      "static func ${1:Name}(player: Player, ${2:value}: ${3:string})",
+      "\t$0",
+      "end"
+    ],
+    "description": "Client-to-server remote: the client stub omits `player`"
+  },
+  "Remote request": {
+    "prefix": "remote-request",
+    "body": [
+      "@remote(timeout = ${1:10})",
+      "static func ${2:GetPrice}(player: Player, ${3:id}: ${4:string}): ${5:number}",
+      "\t$0",
+      "end"
+    ],
+    "description": "Request/response remote: the stub returns T? (nil on timeout or error)"
+  },
+  "Remote to clients": {
+    "prefix": "remote-client",
+    "body": [
+      "@remote(to = ${1:all})",
+      "static func ${2:Announce}(${3:text}: ${4:string})",
+      "\t$0",
+      "end"
+    ],
+    "description": "Server-to-client remote: to = player | all | except"
+  },
+  "Replicated class": {
+    "prefix": "replicated-class",
+    "body": [
+      "--!strict",
+      "@server",
+      "@replicated(rate = ${1:20})",
+      "className ${2:Name}",
+      "",
+      "@replicated var ${3:hp}: number = ${4:100}",
+      "",
+      "func _init(${5})",
+      "\t$0",
+      "end"
+    ],
+    "description": "Server class whose fields replicate to every client (rate in Hz)"
+  },
+  "Replicated field": {
+    "prefix": "replicated-var",
+    "body": [
+      "@replicated var ${1:name}: ${2:number} = ${3:0}"
+    ],
+    "description": "A replicated field: server writes, read-only client replica"
+  },
+  "Mark replicated (escape hatch)": {
+    "prefix": "replicate",
+    "body": [
+      "replicate(${1:field})"
+    ],
+    "description": "Mark a replicated field dirty when the compiler cannot see the write"
+  },
+  "System": {
+    "prefix": "system",
+    "body": [
+      "--!strict",
+      "extends System",
+      "className ${1:Name}",
+      "",
+      "on Startup()",
+      "\t$0",
+      "end",
+      "",
+      "on Shutdown()",
+      "end"
+    ],
+    "description": "Singleton System with startup and shutdown"
+  },
+  "Component": {
+    "prefix": "component",
+    "body": [
+      "extends Component",
+      "className ${1:ComponentName}",
+      "requires var ${2:hp}: ${3:number}",
+      "",
+      "func ${4:Apply}()",
+      "\t$0",
+      "end"
+    ],
+    "description": "Reusable component with a host requirement"
+  },
+  "Use component": {
+    "prefix": "use",
+    "body": [
+      "use ${1:ComponentName}"
+    ],
+    "description": "Compose a component into a host"
+  },
+  "Owned object": {
+    "prefix": "has",
+    "body": [
+      "has ${1:inventory} := ${2:Inventory}.new() delegates ${3:Add}"
+    ],
+    "description": "Own an object and forward selected methods"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:Contract}",
+      "func ${2:Method}(${3}): ${4:boolean}",
+      "end"
+    ],
+    "description": "Declare an interface contract"
+  },
+  "Implement interface": {
+    "prefix": "implements",
+    "body": [
+      "implements ${1:Contract}"
+    ],
+    "description": "Declare an interface implementation"
+  },
+  "Bind replica": {
+    "prefix": "bind",
+    "body": [
+      "@client",
+      "@bind(${1:Enemy})",
+      "className ${2:EnemyView}",
+      "",
+      "func _init()",
+      "\t$0",
+      "end"
+    ],
+    "description": "Attach a client view to each replica"
+  },
+  "Shutdown handler": {
+    "prefix": "shutdown",
+    "body": [
+      "on Shutdown()",
+      "\t$0",
+      "end"
+    ],
+    "description": "Server shutdown phase"
+  }
+}

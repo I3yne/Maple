@@ -1,0 +1,34 @@
+/target/
+**/target/
+/tools/
+/.mint-toolchain/
+**/node_modules/
+**/dist/
+**/out/
+**/.mint/
+*.rbxl
+*.rbxlx
+*.vsix
+*.tsbuildinfo
+.DS_Store
+
+/.cargo/vendor/
+/.cargo/config.toml
+/tools/.*.json
+
+__pycache__/
+*.pyc
+
+# Local end-to-end scratch directories (never committed).
+/.scratch/
+
+# Zed extension: what Zed and cargo write next to the sources when the
+# extension is installed as a dev extension, and the sandbox-only cargo config.
+/zed/grammars/
+/zed/extension.wasm
+/zed/target/
+/zed/Cargo.lock
+/zed/.cargo/
+
+# Docs site: VitePress cache (the built site is under site/.vitepress/dist, covered by **/dist/).
+/site/.vitepress/cache/

@@ -125,3 +125,11 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Choice:** see `docs/maple/RENAME_PLAN.md` — rules + per-area inventory + execution order. Key provisional picks: `maple-core`/`maple-cli`, `tree-sitter-maple`, `MAPLE####` diagnostics, `MAPLE_*` env vars, `.maple.toml` config, `Maple*` runtime module names (each needs a Roblox-global collision check before applying, O-07). Upstream URLs (`github.com/I3yne/Mint`, grammar `rev`) are explicitly NOT renamed.
 - **Affects:** Round 1 rename execution; nothing in Round 0 (no rename executed — read-only rule).
 - **Unknown:** collision check for `Maple*` names against the Roblox API dump (deferred to Round 1 step 4).
+
+## D017 — Windows CI watch test treated as a timing flake (2026-12-09, closeout)
+
+- **Question:** `Rust (windows-latest)` job failed on run 48418525468 (head 8f1bf5e): `mint-cli --test strict_luaurc`, `watch_brings_the_file_back_on_the_next_rebuild` panicked at `assertion failed: !luaurc.exists()` (strict_luaurc.rs:212).
+- **Evidence:** the test spawns `mint build --watch`, deletes `out/.luaurc`, sleeps 600 ms and asserts no rebuild happened; nothing in this branch touches `crates/**` (git diff vs main is docs/maple, maple/, scripts/, ci.yml only); the same job passed on earlier runs of the same crates (baseline 48403246880 and later runs). Classification: **environment/timing** (watcher debounce vs the fixed 600 ms sleep on a shared runner).
+- **Choice:** rerun the failed job once via `gh run rerun --failed`; no test edits (editing a test to pass is forbidden). If the rerun fails again, report it as a persistent red job with this entry as the record — not accepted silently.
+- **Affects:** CI record in PROGRESS closeout §6.
+- **Unknown:** whether the 600 ms window is marginally flaky on Windows runners in general (Mint's own test; read-only for us).

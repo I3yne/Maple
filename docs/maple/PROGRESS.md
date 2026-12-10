@@ -1,15 +1,13 @@
 # Maple progress
 
-## Resume point (updated after every sub-step)
+## Resume point
 
-_Where to continue. Update this after every sub-step. Never ask the owner; the owner's `continue` resumes here._
+**Round 0b: B0 ✓ B1 ✓ B2 ✓ B3 ✓** (all committed+pushed; full gate **GATE EXIT=0** in `/tmp/gate.log` after `setup-tools.sh` + `prepare-mint-git.sh` + `setup-zed-tools.sh` re-ran in the fresh sandbox).
+- B2: `SPEC.md` rewritten on draft v2 (D018–D028); SPEC_REBASE rows resolved; `git diff SPEC_DRAFT_v2.md` empty.
+- B3: (a) `GOLDEN_COVERAGE.md`; (b) 12 inputs → draft syntax; (c) goldens 13–21 added (21/21 green); (d) `Harness.checkLines` (O-12) on all 21 + `maple/codegen/line-correspondence.test.luau` in the gate + `scripts/selftest-line-correspondence.sh` (blank-shift + disjoint-swap mutations proved failing); (e) `CODEGEN_NOTES.md` → `docs/maple/CODEGEN_NOTES.md`. Observer: `excluded` option + Q17 stale-has fix (T7). M4 runtime 4/4.
+- Head before this step: `0b72150`.
 
-**Round 0b started** (fix-up of Round 0, same branch `round0-foundation`, same PR #1). Branch head at start: `a974be6` (`a974be6` = Round 0 history + owner's `ROUND0B_PLAN.md`, `ROUND0_INPUTS.md` §8, `SPEC_DRAFT_v2.md`).
-**Cause of the missing draft (as far as known, F-01/F-02):** `SPEC_DRAFT_v1.md` referenced by the Round 0 plan was never committed to the repository (agent's `find`/`git ls-tree` and the owner's `ls` both showed it absent), so Round 0's SPEC was reconstructed without it; the owner then had the draft corrected with the supervising chat as `SPEC_DRAFT_v2.md` and placed it in `docs/maple/` before Round 0b. v2 is now the syntax source (never edited).
-**Current milestone:** B1 DONE (`docs/maple/SPEC_REBASE.md`: every draft construct + example block in a row, no row without a resolution; 9 rows marked `agent → B2`). Last commit before this step: `174ba30`.
-**Next actions:** B2 rewrite `SPEC.md` on the draft (D018) → B3 golden rework (coverage matrix, draft-syntax inputs, line-correspondence check per O-12, move CODEGEN_NOTES to docs/maple/) → B5 (THIRD_PARTY_NOTICES, BACKLOG, OWNER_CHECKS, rename-count reconciliation) → B6 (Mint-git: prefer removing the cause, I-11) → B4 (REPLICATION_DESIGN per O-15) → B3(c) remaining features → B7 `ROUND_SUMMARY.md` + closeout.
-**Rules in force:** ROUND0_PLAN §4 hard rules EXCEPT Mint-untouched (I-11: `docs/MINT/` editable, log every file touched in DECISIONS); decision autonomy I-12 (every decision logged with what/why/alternatives/overrule); precedence owner inputs > spike > draft v2 > everything; save after every sub-step (resume + commit + push); gate per milestone; no facts from memory; skip-log-continue.
-
+**Next actions:** B5 (THIRD_PARTY_NOTICES, BACKLOG, OWNER_CHECKS + M5 rename-count reconciliation per O-13) → B6 (Mint nested-git: prefer removing the cause, I-11) → B4 (REPLICATION_DESIGN per O-15) → B7 (`ROUND_SUMMARY.md` + closeout report; no offer-to-continue).
 ## Round 0 status table
 
 | milestone | deliverable | status |

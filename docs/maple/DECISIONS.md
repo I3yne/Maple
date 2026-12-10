@@ -133,3 +133,4 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Choice:** rerun the failed job once via `gh run rerun --failed`; no test edits (editing a test to pass is forbidden). If the rerun fails again, report it as a persistent red job with this entry as the record — not accepted silently.
 - **Affects:** CI record in PROGRESS closeout §6.
 - **Unknown:** whether the 600 ms window is marginally flaky on Windows runners in general (Mint's own test; read-only for us).
+- **Addendum (2026-12-09, later runs):** the same test failed again on run 48435625849 (head `be01614`) and passed on run 48424311710 (head `3520c0a`) — intermittent, roughly 2 failures in 3 window attempts. The `gh run rerun` API refused attempt-2 reruns ("workflow file may be broken" — spurious; the workflow runs fine). Standing handling: every affected run is reported per job with this entry; no test or workflow edits (read-only Mint; editing a test to pass is forbidden).

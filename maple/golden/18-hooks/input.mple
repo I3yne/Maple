@@ -1,0 +1,27 @@
+-- hand-written, not compiled. Feature: component hooks (on add / on remove
+-- -> world:added / world:removed, multi-listener per O-14f / C25) and
+-- entity lifecycle hooks. Coverage (D022): on construct Entity fires for
+-- compiled `entity { ... }` statements (after the body is composed); on
+-- destroy Entity fires immediately before an explicit despawn. No cascades,
+-- no raw world:entity().
+-- ==== FILE: main.mple (ordinary code file) ====
+component Health: number
+tag Hostile
+
+on add Health(e, hp)
+  -- runs when Health is first set on an entity (Q5)
+end
+
+on remove Health(e)
+end
+
+on construct Entity(e)
+end
+
+on destroy Entity(e)
+end
+
+on Update()
+  local goblin = entity { Health = 100, Hostile }
+  goblin.despawn()
+end

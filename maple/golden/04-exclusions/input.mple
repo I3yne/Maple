@@ -1,0 +1,15 @@
+-- hand-written, not compiled. Feature: `!` prefix terms are query exclusions
+-- (SPEC §4.2: maps to query:without(T)); excluded entities are never visited.
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+schedule Heartbeat { Update }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+component Health: number
+tag Frozen
+
+on Update()
+  for e, hp in query { Health, !Frozen } do
+    hp -= 1
+  end
+end

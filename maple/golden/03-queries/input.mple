@@ -1,0 +1,15 @@
+-- hand-written, not compiled. Feature: a handler whose body is a query loop
+-- compiles to a world:query loop (SPEC §4/§10); value mutation during
+-- iteration changes the stored component without moving archetypes (Q12).
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+schedule Heartbeat { Update }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+component Health: number
+
+on Update()
+  for e, hp in query { Health } do
+    hp -= 1
+  end
+end

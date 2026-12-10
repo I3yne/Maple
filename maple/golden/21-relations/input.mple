@@ -1,0 +1,16 @@
+-- hand-written, not compiled. Feature: relationships — relation
+-- declarations (plain and valued), pairs in entity bodies, pair values,
+-- and wildcard query terms `_` (Q6: jecs.pair / jecs.w). Cleanup on target
+-- deletion uses jecs defaults (O-14d, no attribute).
+-- ==== FILE: main.mple (ordinary code file) ====
+relation ChildOf
+relation DealsDamage: number
+
+on Update()
+  local player = entity { }
+  local slime = entity { }
+  local sword = entity { ChildOf(player), DealsDamage(slime) = 25 }
+  for e, dmg in query { DealsDamage(_) } do
+    -- dmg is the stored pair value for whichever target (25)
+  end
+end

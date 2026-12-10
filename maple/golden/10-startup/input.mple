@@ -1,0 +1,18 @@
+-- hand-written, not compiled. Feature: startup hooks and their file lists
+-- (draft §6.2): `PreStartup { stem, ... }` lists file stems top-down; the
+-- bootstrap requires them in order before running the phase (D028: stems are
+-- unique per list, MAPLE0513). PreStartup -> Startup -> PostStartup -> Ready
+-- run once (SPEC §10 entry points).
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+PreStartup { main }
+Startup { main }
+PostStartup { main }
+Ready { main }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+event Tick { id: number }
+
+on Ready()
+  emit Tick { id = 99 }
+end

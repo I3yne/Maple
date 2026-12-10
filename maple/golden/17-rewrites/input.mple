@@ -1,0 +1,21 @@
+-- hand-written, not compiled. Feature: O-03 value-component rewrite —
+-- `hp -= 1` becomes an explicit set on the entity's world (the local tracks
+-- the new value for later reads); table components mutate in place (Q2);
+-- removing the CURRENT entity's component inside its own query loop is safe
+-- (Q12). Mutating another entity mid-loop is unsafe (MAPLE0511, D004).
+-- ==== FILE: main.mple (ordinary code file) ====
+component Health: number
+component Position { x: number, y: number, z: number }
+tag Frozen
+
+on Update()
+  for e, hp in query { Health } do
+    hp -= 1
+    if hp <= 0 then
+      e.remove(Health)
+    end
+  end
+  for e, pos in query { Position } do
+    pos.x += 1
+  end
+end

@@ -984,18 +984,40 @@ def check_manifest() -> str:
     return f"extension.toml and config.toml valid; grammar rev {rev[:12]}"
 
 
+def _rev_repo(rev: str) -> dict:
+    """Return the git arguments that can read `rev`.
+
+    Inside a real Mint clone the working tree's own repository has the commit
+    (the original behaviour: `cwd=ROOT`). In an imported tree — Maple's
+    `docs/MINT/`, which has no `.git` of its own (decision D032) — fall back to
+    a bare cache under the git-ignored `tools/`, fetched from REPOSITORY_URL.
+    That costs one depth-1 fetch from GitHub on a cache miss and nothing after;
+    offline with a warm cache it still works, offline with a cold cache it
+    fails with the fetch error.
+    """
+    exists = subprocess.run(["git", "cat-file", "-e", f"{rev}^{{commit}}"], cwd=ROOT, capture_output=True)
+    if exists.returncode == 0:
+        return {"cwd": ROOT}
+    cache = ROOT / "tools" / "zed-mint.git"
+    if not (cache / "HEAD").is_file():
+        cache.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "--quiet", "--bare", str(cache)], capture_output=True)
+        subprocess.run(["git", "--git-dir", str(cache), "remote", "add", "origin", REPOSITORY_URL], capture_output=True)
+    subprocess.run(["git", "--git-dir", str(cache), "fetch", "--quiet", "--depth", "1", "origin", rev], capture_output=True)
+    exists = subprocess.run(["git", "--git-dir", str(cache), "cat-file", "-e", f"{rev}^{{commit}}"], capture_output=True)
+    if exists.returncode != 0:
+        raise Failure(f"[grammars.mint] rev {rev} is not a commit of Mint (not in this tree, not in the {REPOSITORY_URL} cache fetch)")
+    return {"--git-dir": str(cache)}
+
+
 def check_rev() -> str:
     """[grammars.mint] rev names a commit whose grammar is the one in this tree."""
     manifest = tomllib.loads((ZED / "extension.toml").read_text(encoding="utf-8"))
     rev = manifest["grammars"]["mint"]["rev"]
-    exists = subprocess.run(["git", "cat-file", "-e", f"{rev}^{{commit}}"], cwd=ROOT, capture_output=True)
-    if exists.returncode != 0:
-        subprocess.run(["git", "fetch", "--quiet", "--depth", "1", "origin", rev], cwd=ROOT, capture_output=True)
-        exists = subprocess.run(["git", "cat-file", "-e", f"{rev}^{{commit}}"], cwd=ROOT, capture_output=True)
-        if exists.returncode != 0:
-            raise Failure(f"[grammars.mint] rev {rev} is not a commit of this repository (not found locally or on origin)")
+    gitargs = _rev_repo(rev)
     for name in ("src/parser.c", "src/scanner.c", "grammar.js", "src/tree_sitter/parser.h", "src/tree_sitter/alloc.h", "src/tree_sitter/array.h"):
-        shown = subprocess.run(["git", "show", f"{rev}:tree-sitter-mint/{name}"], cwd=ROOT, capture_output=True)
+        prefix = ["--git-dir", gitargs["--git-dir"]] if "--git-dir" in gitargs else []
+        shown = subprocess.run(["git", *prefix, "show", f"{rev}:tree-sitter-mint/{name}"], cwd=gitargs.get("cwd"), capture_output=True)
         if shown.returncode != 0:
             raise Failure(f"commit {rev[:12]} has no tree-sitter-mint/{name}")
         if shown.stdout.replace(b"\r\n", b"\n") != (GRAMMAR / name).read_bytes().replace(b"\r\n", b"\n"):
@@ -1023,11 +1045,13 @@ def check_fetch() -> str:
     """Fetch the grammar the way Zed does and compile what arrives.
 
     The git commands are the ones in Zed's extension builder
-    (crates/extension/src/extension_builder.rs, checkout_repo), run against
-    this clone through a file:// URL. Zed then compiles <path>/src/parser.c
-    and scanner.c with clang for WebAssembly; here the system C compiler
-    builds the same two files natively, which shows the commit holds a
-    complete grammar, not that the WebAssembly build works.
+    (crates/extension/src/extension_builder.rs, checkout_repo). Upstream they
+    run against this clone through a file:// URL; in an imported tree with no
+    `.git` of its own (Maple's docs/MINT/, decision D032) the origin is
+    REPOSITORY_URL instead — the same remote Zed itself would use. Zed then
+    compiles <path>/src/parser.c and scanner.c with clang for WebAssembly;
+    here the system C compiler builds the same two files natively, which shows
+    the commit holds a complete grammar, not that the WebAssembly build works.
     """
     manifest = tomllib.loads((ZED / "extension.toml").read_text(encoding="utf-8"))
     grammar = manifest["grammars"]["mint"]
@@ -1043,7 +1067,8 @@ def check_fetch() -> str:
                 raise Failure(f"git {' '.join(arguments)} failed:\n{result.stderr.strip()}")
 
         git("init", cwd=directory)
-        git("--git-dir", git_dir, "remote", "add", "origin", ROOT.as_uri())
+        origin = ROOT.as_uri() if (ROOT / ".git").exists() else REPOSITORY_URL
+        git("--git-dir", git_dir, "remote", "add", "origin", origin)
         git("--git-dir", git_dir, "fetch", "--depth", "1", "origin", rev)
         git("--git-dir", git_dir, "checkout", rev, cwd=directory)
         source = directory / subdirectory / "src"

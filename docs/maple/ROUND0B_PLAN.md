@@ -17,7 +17,7 @@ Same branch (`round0-foundation`) and same PR (#1, open, not merged). No compile
 
 1. `docs/maple/ROUND0_INPUTS.md` (re-read: section 8 is new: F-01, O-12 to O-15).
 2. `docs/maple/SPEC_DRAFT_v2.md` (**the syntax source; the owner places it before this round**) and, if present, `SPEC_DRAFT_v1.md` (archive only). v2's Appendix A lists every change from v1 with the owner decision behind it.
-3. `docs/maple/SPEC.md`, `ROUND0_SPIKE.md`, `DECISIONS.md`, `PROGRESS.md`, `REPLICATION_DESIGN.md`, `maple/codegen/CODEGEN_NOTES.md`.
+3. `docs/maple/SPEC.md`, `ROUND0_SPIKE.md`, `DECISIONS.md`, `PROGRESS.md`, `REPLICATION_DESIGN.md`, `docs/maple/CODEGEN_NOTES.md` (moved from `maple/codegen/` in B3e).
 
 **Required-input rule (the one case where you stop):** if `docs/maple/SPEC_DRAFT_v2.md` is missing or empty at the start, write that in `PROGRESS.md`, tell the owner in one short message, and stop. Do not reconstruct it again.
 

@@ -18,7 +18,7 @@ _Where to continue. Update this after every sub-step. Never ask the owner; the o
 | M0 A6 gate | root `scripts/check-all.sh`; Mint gate reached `zed_check` (19/20 → D015 nested-repo fix → zed green); full green run: see Closeout | DONE (see Closeout for the final EXIT) |
 | M1 audit | `docs/maple/MINT_AUDIT.md` (16 dirs, 88 src files, 82 scripts, 15 runtime modules, 10 stages, 30 fixture dirs, cut list) | DONE |
 | M2 spec | `docs/maple/SPEC.md` (O-01..O-11 mapped, EBNF, claims C1–C24, diagnostics MAPLE05xx, needs-owner N1–N6); draft absent — provenance noted | DONE |
-| M3 golden | `maple/golden/01..12/` (input.mple + expected.luau + test.luau), `maple/codegen/{golden_harness.luau,CODEGEN_NOTES.md}` — 12/12 green under Lune | DONE |
+| M3 golden | `maple/golden/01..12/` (input.mple + expected.luau + test.luau), `maple/codegen/golden_harness.luau` + `docs/maple/CODEGEN_NOTES.md` (B3e) — 12/12 green under Lune | DONE |
 | M4 runtime | `maple/runtime/{scheduler,events,observer,binding}.luau` + red-first tests, 4/4 green; SignalPlus integration CUT (last cut-list item, noted in CODEGEN_NOTES) | DONE |
 | M5 rename | `docs/maple/RENAME_PLAN.md` (rules, inventory with counts, pinned-name tests, order) + D016; no rename executed (read-only) | DONE |
 | M6 housekeeping | this file, selftest, closeout | IN PROGRESS |

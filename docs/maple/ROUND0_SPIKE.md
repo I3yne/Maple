@@ -271,3 +271,41 @@ Related **non-event** scheduling APIs on the page (decided: **not** Maple `sched
 
   (Counts are occurrence counts, not file counts; method stated here and in `RENAME_PLAN.md`. Round 0b I-11 supersedes the old read-only rule: `docs/MINT/` may now be edited, and every file touched is logged in `DECISIONS.md` — these numbers still just size the future rename.)
 - **Imported CI:** see A4; adapted copy at root `.github/workflows/ci.yml` (D001).
+
+## Mint line-correspondence study (B3d, O-12) — `docs/MINT` read-only evidence
+
+**Question:** what exact guarantee does Mint give about emitted line numbers, how does its
+codegen achieve it, and what would "the same method" mean for Maple?
+
+**Facts (file:line):**
+1. The public guarantee: "generated Luau preserves source line numbers" — declarations may
+   span multiple lines wherever Luau allows them (`docs/MINT/docs/LANGUAGE.md:45`).
+2. The mechanism is an **edit model with a line-count invariant**: Mint copies the source
+   (`codegen.rs:3611`) and applies edits; each edit's replacement must contain **exactly
+   the same number of newlines** as the replaced range, else `MINT0101 "compiler edit
+   changed source line count" / "report this compiler bug"`
+   (`docs/MINT/crates/mint-core/src/codegen.rs:3616-3631`).
+3. Same-line rewrites are chosen on purpose: "an insertion at `start` and `end` keeps every
+   later line number intact" (`codegen.rs:3385-3386`); multi-line rewrites zip result lines
+   onto source lines 1:1 (`push_resolved`, `codegen.rs:71-90`); verbatim text keeps its
+   byte mapping (`push_verbatim`, `codegen.rs:63-69`).
+4. Generated-only lines go **past the source end**, never interleaved: the source map
+   records output lines beyond `line_count` as `generated` entries from `line_count + 1`
+   (`crates/mint-core/src/sourcemap.rs:95-100`); matched lines are column deltas
+   (`sourcemap.rs:72-80`); special `lines` overrides blame whole generated lines on one
+   source line (`sourcemap.rs:11-22`).
+5. Public statements of the guarantee: LANGUAGE.md:45; annotation-removal keeps line
+   numbers as a recorded decision (`docs/MINT/docs/DECISIONS.md:232`).
+6. Pinning: the `MINT0101` invariant trips in Mint's own tests (compiler-bug class),
+   sourcemap line mapping is exercised by plugin goldens (DECISIONS.md:232), and `mint
+   map` exposes the map format.
+
+**Known limits:** per-file only; class prologues use generated-line overrides rather than
+strict identity; the invariant is internal (a violation is a compiler bug, not a user
+diagnostic); nothing stops Mint from emitting an unrelated generated file (bootstrap/registry
+style) — the guarantee is about files that *rewrite* a source file.
+
+**What Maple takes (O-12, SPEC §1.4):** same contract for rewritten modules — logic lines
+keep their numbers; declaration hoisting pads rather than shifts; expansions stay inside
+their source span; bootstrap/registry are separate files without an obligation. Checked by
+`Harness.checkLines` in the golden harness with a mutation self-test (B3d).

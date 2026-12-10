@@ -79,10 +79,18 @@
     workspace passes, SELFTEST PASS). Decision **D037** (incremental copy
     strategy — full-copy-at-M1 does not compile because `build/*` pulls
     `remove later` OOP files).
-- **Next step:** R1-M2 front end — copy/adapt Mint's lexer/parser/skeleton
-  (O-19) into `maple-core`, `.mple` grammar per SPEC §16, spans on every
-  node, tests: every draft example that the spec says parses + one negative
-  test per diagnostic.
+- **Current milestone:** R1-M2 front end.
+  - **M2a ✓ foundation:** `maple-core` now carries Mint's keep-as-is modules
+    (O-19 copies): `invariant.rs` (verbatim), `paths.rs`, `diagnostics.rs`,
+    `lexer.rs` (full_moon-based, incremental spans, nesting guard), `render.rs`,
+    `catalog.rs` + Maple `data/keywords.json` (declarations/body/annotations
+    per SPEC §16) + seeded `data/errors.json` (**D038**: `MAPLE0004/0101/0102`
+    syntax block + SPEC §13 `0501..0515`; `0511`/`0515` = probable).
+    `cargo test -p maple-core` **48/48**; workspace builds.
+- **Next step:** M2b — the Maple skeleton parser (`ast.rs` + `parser.rs`):
+  declarations, `@world`/`@schedule`, statements, query bodies, relations,
+  handlers, observe, events/emit/to/except, services, attributes, comma rule;
+  then draft-example fixtures + negative tests.
 - **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
   missing forms; then M1..M9 per plan.
 - **Skipped so far:** none this round.

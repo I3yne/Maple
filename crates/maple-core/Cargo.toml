@@ -6,3 +6,6 @@ license.workspace = true
 description = "Maple compiler core: front end, analysis, codegen (.mple -> Luau)"
 
 [dependencies]
+full_moon.workspace = true
+serde.workspace = true
+serde_json.workspace = true

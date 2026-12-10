@@ -530,3 +530,32 @@ the decision itself.
   gate fails loudly and we extend the vendor or drop `--offline`).
 - **importance:** medium
 - **changes-syntax:** no
+
+## D038 — Maple's diagnostic code blocks and the seeded catalog (2026-12-09, R1-M2)
+
+- **What:** Maple's code space is `MAPLE####` (O-13) with two blocks live
+  from day one: **`MAPLE01xx` syntax** — `MAPLE0004` nesting/length guard,
+  `MAPLE0101` invalid token (the lexer), `MAPLE0102` unexpected token (the
+  parser) — and **`MAPLE05xx` semantics** exactly as SPEC §13 defines them
+  (`0501`–`0515`). The catalog (`crates/maple-core/data/errors.json`) is
+  seeded with all 18 entries so `maple explain` has data to grow on; certainty
+  grades: `0511` (syntactic best effort) and `0515` (observed-behaviour
+  heuristic) are `probable` with cause lists, everything else `definite` with
+  a fix, per Mint's D124 honesty rule (which the copied catalog tests enforce).
+- **Why:** SPEC fixes only the `05xx` block; the parser needs codes for the
+  two failure classes it owns, and Mint's pattern (one JSON catalog feeding
+  explain/docs/certainty) means seeding it once is cheaper than retrofitting.
+  Mint's own numbering is not copied: Mint's `MINT0101` is a build-edit
+  invariant, which Maple does not have yet, so Maple's `01xx` block means
+  "syntax" end to end.
+- **Alternatives:** parse errors without codes (violates O-13's single
+  prefix and gives `explain` nothing to look up); Mint's exact numbers
+  (carries meanings from a different language).
+- **How to overrule:** renumber the `01xx` block before anyone's tooling
+  depends on it; re-grade any certainty in `errors.json` (the honesty tests
+  follow automatically).
+- **Affects:** `crates/maple-core/data/errors.json`, `catalog.rs` tests,
+  `lexer.rs` (invalid token = `MAPLE0101`), copied `diagnostics.rs` test
+  fixtures (now cite `MAPLE0511` rather than Mint codes).
+- **importance:** medium
+- **changes-syntax:** no

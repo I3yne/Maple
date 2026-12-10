@@ -4,13 +4,11 @@
 
 _Where to continue. Update this after every sub-step. Never ask the owner; the owner's `continue` resumes here._
 
-**Current step:** M3 golden output in progress. M0–M2 and M4 modules are DONE (see Actions below).
-**Next actions:** (1) collect the background root gate at `/tmp/gate.log` (A6 re-run + M2 gate; it was in
-Mint's slow `lsp real` tests and predates the new maple tests — re-run the gate at M4 closeout to cover
-them); (2) M3: `maple/codegen/` harness + 12 feature dirs (input.mple, expected.luau, test.luau) +
-CODEGEN_NOTES.md; (3) M5 RENAME_PLAN.md; (4) M6 housekeeping + closeout report (plan §6).
-**Rules in force:** no compiler code; Mint read-only; gate = `bash scripts/check-all.sh > /tmp/gate.log 2>&1; echo EXIT=$?`;
-never claim green without the real exit; skip-with-reason + record small choices in DECISIONS.md.
+**Round 0b started** (fix-up of Round 0, same branch `round0-foundation`, same PR #1). Branch head at start: `a974be6` (`a974be6` = Round 0 history + owner's `ROUND0B_PLAN.md`, `ROUND0_INPUTS.md` §8, `SPEC_DRAFT_v2.md`).
+**Cause of the missing draft (as far as known, F-01/F-02):** `SPEC_DRAFT_v1.md` referenced by the Round 0 plan was never committed to the repository (agent's `find`/`git ls-tree` and the owner's `ls` both showed it absent), so Round 0's SPEC was reconstructed without it; the owner then had the draft corrected with the supervising chat as `SPEC_DRAFT_v2.md` and placed it in `docs/maple/` before Round 0b. v2 is now the syntax source (never edited).
+**Current milestone:** B0 bookkeeping (spike cleanup done in this step).
+**Next actions:** B1 `docs/maple/SPEC_REBASE.md` (row per draft construct) → B2 rewrite `SPEC.md` on the draft (D018) → B3 golden rework (coverage matrix, draft-syntax inputs, line-correspondence check per O-12, move CODEGEN_NOTES to docs/maple/) → B5 (THIRD_PARTY_NOTICES, BACKLOG, OWNER_CHECKS, rename-count reconciliation) → B6 (Mint-git: prefer removing the cause, I-11) → B4 (REPLICATION_DESIGN per O-15) → B3(c) remaining features → B7 `ROUND_SUMMARY.md` + closeout.
+**Rules in force:** ROUND0_PLAN §4 hard rules EXCEPT Mint-untouched (I-11: `docs/MINT/` editable, log every file touched in DECISIONS); decision autonomy I-12 (every decision logged with what/why/alternatives/overrule); precedence owner inputs > spike > draft v2 > everything; save after every sub-step (resume + commit + push); gate per milestone; no facts from memory; skip-log-continue.
 
 ## Round 0 status table
 

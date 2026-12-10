@@ -52,8 +52,9 @@ Format per `AGENT_WORKFLOW.md` §3.3: claim, evidence (command + real output, or
 
 ### A6. Imported Mint gate — run after setup
 
-- **Claim:** (filled below)
-- **Evidence:** (pending run)
+- **Claim:** After tool setup (A5) the unchanged Mint gate (`docs/MINT/scripts/check-all.sh`) runs to completion and passes, once two import-layout gaps are closed: (1) `zed_check` needs the Python tree-sitter binding (installed by `scripts/setup-zed-tools.sh`) and the grammar commit named in `zed/extension.toml` fetched into history (D007), and (2) its `fetch` check clones `file://<docs/MINT>` — the import is a subdirectory with squashed history, so that path was not a git repository ("`/home/user/Maple/docs/MINT` does not appear to be a git repository"). D015 closed (2) with a nested repository at `docs/MINT` created by `scripts/prepare-mint-git.sh` (depth-1 fetch of rev `8c1e258f4717be96ec121c0d10c6ecac8ce6d758` from `github.com/I3yne/Mint`; nested `.git` gitignored at the repo root).
+- **Evidence:** composed root gate `/tmp/gate.log` (Round 0, 3,977 lines): `19 Zed checks passed; 1 did NOT run (SKIP)` (SKIP passes without `MINT_ZED_REQUIRE_ALL`), zero `FAIL` lines, final line `GATE EXIT=0`. First-failure log: `/tmp/gate-mint-m0.log` line 1569 `FAIL fetch:`. Round 0b B6 may now remove the nested-repo cause (I-11 makes `docs/MINT/` editable) — if it does, this finding stays as the record of why the import originally failed.
+- **Classification:** environment (import layout vs Mint's in-repo assumption); fixes logged as D007/D015.
 
 ### A7. Lune version caveat
 
@@ -163,7 +164,7 @@ Each finding: claim, evidence (`run:` = executed in this sandbox with `docs/MINT
 
 - **Claim:** The documented pattern is the component entity as its own storage: `world:set(GameClock, GameClock, value)` / `world:get(GameClock, GameClock)` (`how_to/005_entity_singletons.luau`); an entity-holding-one-component pattern also works; singleton storage is per world (other world sees `nil`).
 - **Evidence:** `run:` `q11_singleton.luau` → `0.5`, `true 3`, `nil`. **Classification:** fact. **Test:** `maple/spike/q11_singleton.luau`.
-- **Maple choice (feeds M2/O-06):** generated resource code will use `world:set(ResId, ResId, tbl)` + `world:get(ResId, ResId)` — one id per resource, no extra entity — and `Main.resource(...)` maps to `set` only if absent (creation) else error/update per spec decision D0xx.
+- **Maple choice (feeds M2/O-06):** generated resource code will use `world:set(ResId, ResId, tbl)` + `world:get(ResId, ResId)` — one id per resource, no extra entity — and `Main.resource(...)` maps to `set` only if absent (creation); the behaviour when the resource already exists is decided with the spec re-base (D018), per O-06 (owner) and draft v2 §2.2.
 
 ### Q12. Mutation while iterating
 
@@ -239,14 +240,14 @@ Related **non-event** scheduling APIs on the page (decided: **not** Maple `sched
 | `Misprediction` | no (gated) | Studio: connect **fails** | unusable | yes (needs `PluginOrOpenCloud`) | no | **no** — a `schedule Misprediction` is a compile-time diagnostic (connecting would fail at runtime) |
 | `RobloxGuiFocusedChanged` | no (gated) | not attempted | RobloxScriptSecurity | not on the fetched page (in API dump only) | n/a | **no** — security-blocked; compile-time diagnostic |
 
-**Resulting `schedule` rule (M2):** `@schedule` must be able to name the **8 usable events** (the 7 Mint exposes + `Rollback`); side validation: `PreRender`/`RenderStepped` on a server file and the five both-side events are fine anywhere; naming `Misprediction`/`RobloxGuiFocusedChanged` is a compile-time error `MAPLE…(event not usable)`. Handler arguments follow the official parameter lists above (Mint's `events.json` params match them exactly for the 7 — cross-checked). **Caveat:** `Rollback`'s side is unverified (docs silent; Studio showed connects on both) — recorded as decision D006, listed for owner review.
+**Resulting `schedule` rule (M2):** `@schedule` must be able to name the **8 usable events** (the 7 Mint exposes + `Rollback`); side validation: `PreRender`/`RenderStepped` on a server file and the five both-side events are fine anywhere; naming `Misprediction`/`RobloxGuiFocusedChanged` is a compile-time error `MAPLE0502` (event not usable; code from SPEC v1 diagnostics table, renumbered if B2 changes it). Handler arguments follow the official parameter lists above (Mint's `events.json` params match them exactly for the 7 — cross-checked). **Caveat:** `Rollback`'s side is unverified (docs silent; Studio showed connects on both) — recorded as decision D006, listed for owner review.
 
 **Classification of Q15:** fact, with two Maple decisions (D005 priority APIs not mapped, D006 `Rollback` included-with-caveat). **Test:** M3 feature 6 runs one schedule per usable event against a fake RunService in Lune; M4 scheduler tests side checks.
 
 ## D. Mint facts for reuse
 
 - **Frame-handler dispatch:** `runtime/Scheduler.luau` — one connection per RunService event (`:166`, `:189`), batches hold instances per class/method, sorted by rank then name (`Scheduler.configure` `:150-157` + `DECISIONS.md:116`), `dispatch` pcall-isolates per instance in debug and per batch in release (`DECISIONS.md:282`, `PROGRESS.md:1007`). Maple reuses the *shape* (one connection per event, batch dispatch) but not the ordering promise (O-05).
-- **Startup phases:** `runtime/Mint.luau:403` `Mint.runPhases(warnSeconds, systemLayers?)` — phases run in per-side schedule order, handlers sorted like RunService handlers, errors warned not fatal (`DECISIONS.md:128`). Maple's startup hooks (`PreStartup/Startup/PostStartup/Ready` per O-05) map onto this pattern with file lists from the draft (draft missing — M2 reconstructs from plan/inputs).
+- **Startup phases:** `runtime/Mint.luau:403` `Mint.runPhases(warnSeconds, systemLayers?)` — phases run in per-side schedule order, handlers sorted like RunService handlers, errors warned not fatal (`DECISIONS.md:128`). Maple's startup hooks (`PreStartup/Startup/PostStartup/Ready` per O-05) map onto this pattern with file lists from draft v2 §6.2 (`PreStartup { file … }` blocks) and O-05 (the draft is now in the repo as `SPEC_DRAFT_v2.md`, F-02).
 - **Project index:** `crates/mint-core/src/project_loader.rs:1` ("Assemble a side-aware project index from parsed sources before code generation"), `project.rs` (`ProjectIndex`), consumed by codegen; **bootstrap scripts** produced in `crates/mint-core/src/build/session.rs` (per-side `MintSchedule.luau` tables + shared selector, `DECISIONS.md:116,128`), runtime assets embedded via `runtime_assets.rs`.
 - **Rename-scope counts (M0 D → M5 input), real greps over `docs/MINT/` (the whole Mint import):**
 
@@ -268,5 +269,5 @@ Related **non-event** scheduling APIs on the page (decided: **not** Maple `sched
 | docs/ | 649 | 4941 | 1527 |
 | **total** | **3945** | **16890** | **5036** |
 
-  (Counts are occurrence counts, not file counts; `docs/MINT/` is read-only reference in this round — these numbers size the future rename, they do not authorise changing Mint.)
+  (Counts are occurrence counts, not file counts; method stated here and in `RENAME_PLAN.md`. Round 0b I-11 supersedes the old read-only rule: `docs/MINT/` may now be edited, and every file touched is logged in `DECISIONS.md` — these numbers still just size the future rename.)
 - **Imported CI:** see A4; adapted copy at root `.github/workflows/ci.yml` (D001).

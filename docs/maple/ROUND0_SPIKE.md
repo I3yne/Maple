@@ -267,9 +267,20 @@ Related **non-event** scheduling APIs on the page (decided: **not** Maple `sched
 | tree-sitter-mint/ | 1 | 24 | 17 |
 | scripts/ | 171 | 1168 | 237 |
 | docs/ | 649 | 4941 | 1527 |
-| **total** | **3945** | **16890** | **5036** |
+| (root files) | 12 | — | — |
+| **docs/MINT subtotal** | **3944** | — | — |
 
-  (Counts are occurrence counts, not file counts; method stated here and in `RENAME_PLAN.md`. Round 0b I-11 supersedes the old read-only rule: `docs/MINT/` may now be edited, and every file touched is logged in `DECISIONS.md` — these numbers still just size the future rename.)
+  (Counts are occurrence counts, not file counts. **Reconciled Round 0b B5:**
+  the canonical rename-size number is **3,968** occurrences of the literal
+  `.mint` **repo-wide** — 3,944 in `docs/MINT/` (the table above, rows
+  re-summed; the old total `3945` did not equal its own rows) plus 24 in the
+  rest of the repository. Method M, stated identically here and in
+  `RENAME_PLAN.md`: count the case-sensitive substring `.mint` in every
+  tracked/untracked text file (NUL-sniffed binaries skipped), excluding
+  `.git/`, `node_modules/`, `docs/MINT/tools/`. The withdrawn `4,986` in
+  `RENAME_PLAN.md` came from a wider grep scope. The `mint`/`MINT` columns are
+  not re-counted: they size the same rename from the same tree and were not in
+  dispute. Round 0b I-11 supersedes the old read-only rule: `docs/MINT/` may now be edited, and every file touched is logged in `DECISIONS.md` — these numbers still just size the future rename.)
 - **Imported CI:** see A4; adapted copy at root `.github/workflows/ci.yml` (D001).
 
 ## Mint line-correspondence study (B3d, O-12) — `docs/MINT` read-only evidence

@@ -21,18 +21,11 @@
 | M5 rename | `docs/maple/RENAME_PLAN.md` (rules, inventory with counts, pinned-name tests, order) + D016; no rename executed (read-only) | DONE |
 | M6 housekeeping | this file, selftest, closeout | IN PROGRESS |
 
-## Owner verification (R0-01..R0-10 — what the owner must run)
+## Owner verification
 
-- [ ] R0-01 `bash scripts/check-all.sh > /tmp/gate.log 2>&1; echo EXIT=$?` → EXIT=0 (needs the D015 prep: `bash scripts/prepare-mint-git.sh` once; CI runs it automatically).
-- [ ] R0-02 PR review of this branch (not merged, not on main).
-- [ ] R0-03 SPEC syntax acceptance: §5 brace bodies, §4.2 query terms, §7 @schedule shape, §13 provisional diagnostics.
-- [ ] R0-04 jecs behaviour beyond the spike: none claimed without a `run:` line in ROUND0_SPIKE.md C.
-- [ ] R0-05 Q15 side table spot-check vs official docs (spike has the fetched table, last_updated 2026-12-09).
-- [ ] R0-06 golden review: `maple/golden/*/expected.luau` readable per CODEGEN_NOTES conventions.
-- [ ] R0-07 runtime review: `maple/runtime/*.luau` + `REPLICATION` claims (no replication prototype was promised).
-- [ ] R0-08 instances: no id tables — grep `InstanceRef` in maple/.
-- [ ] R0-09 golden harness exists (`maple/codegen/golden_harness.luau`) and is fixture-labelled.
-- [ ] R0-10 cut list: MINT_AUDIT §cut order + CODEGEN_NOTES gaps + RENAME_PLAN deferred collision check.
+All owner checks live in **`docs/maple/OWNER_CHECKS.md`** (moved in B5): IDs
+R0-01..R0-10 (Round 0) and R0b-01..R0b-05 (this round). R0-03 is superseded by
+R0b-02 (the spec was re-based on the draft).
 
 ## CI record
 

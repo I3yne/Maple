@@ -6,10 +6,19 @@ file name, directory names, env vars, CI, and the tests that pin names.
 Proposed names are **provisional decisions** (recorded in `DECISIONS.md`
 D016); the owner can override any row before Round 1 applies the plan.
 
-**Counts (run, 2026-12-09, `grep -ril mint` excluding `.git`, `node_modules`,
-`docs/MINT/tools`):** 1,657 files contain the string; **182** tracked
-`.mint` source files (`git ls-files '*.mint'`); **4,986** occurrences of the
-literal `.mint` (incl. prose/code references); top identifier tokens:
+**Counts (reconciled Round 0b B5, run 2026-12-09).** One method, stated here
+and in `ROUND0_SPIKE.md` §D — **method M:** count occurrences of the literal
+substring `.mint` (case-sensitive) in every tracked or untracked text file of
+the repository (binary files skipped by NUL sniff), excluding `.git/`,
+`node_modules/`, and `docs/MINT/tools/`. **The one number: 3,968 occurrences
+of `.mint` repo-wide** (3,944 inside `docs/MINT/`, 24 in the rest of the
+repository), across 434 files. The earlier `4,986` figure used a different,
+wider grep scope and is withdrawn; the earlier `3,945` figure in
+`ROUND0_SPIKE.md` §D was the `docs/MINT/` subtotal only (and its total row did
+not sum its own rows) — both files now state method M. Supporting detail
+(method `grep -ril mint` for the word, excluding `.git`, `node_modules`,
+`docs/MINT/tools`): 1,657 files contain the string; **182** tracked
+`.mint` source files (`git ls-files '*.mint'`); top identifier tokens:
 `mint` 14,150, `Mint` 9,326, `MintRemotes` 460, `MintSchedule` 227,
 `MintBootstrap` 209, `mintmap` 188, `mintcache` 155, `mintRequire` 154,
 `MintShared` 136, `MintBuildInfo` 109. `MINT_*` env vars: 60+ distinct

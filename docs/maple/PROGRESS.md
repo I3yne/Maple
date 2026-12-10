@@ -46,9 +46,19 @@
     `Destroying`/`IsDescendantOf`; goldens 05/06 rewritten (re-tag reuses the
     entity; destroy despawns); CODEGEN_NOTES/GOLDEN_COVERAGE rows updated.
     Gate **EXIT=0, 3s** (line-correspondence 21/21).
-- **Next step:** R1-M0(c) part 2 — O-21 query binding rule: verify against
-  jecs query iteration (run), write the rule + example table into SPEC §4,
-  add a test.
+  - **M0(c) part 2 — O-21 ✓** run-verified (`maple/spike/r1_o21_bindings.luau`
+    + `r1_o21_hooks_probe.luau`): positional slots with nils (C10), tags and
+    given unvalued pairs yield nil (C6/C7), valued pairs yield their value
+    wildcard AND given (C9/C13), `world:target` returns the target (C14),
+    `add` idempotent vs `set` re-fires `changed`. Two corrections to O-21's
+    proposal logged in **D035**: wildcard yields value-or-`world:target` (never
+    the target from iteration); valued given-target pairs DO yield. SPEC §4.4
+    written (binding table + `_` padding rule + valued-wildcard limit),
+    claim C29, gate test `maple/codegen/query-bindings.test.luau` (PASS),
+    `binding.luau` tags now use `world:add`, CODEGEN_NOTES padding note,
+    BACKLOG rows. Gate **EXIT=0, 3s** (172 ok).
+- **Next step:** R1-M0(d) — add owner decisions O-18..O-22 to SPEC §15 status
+  table (O-12..O-17 already there); then M0(e) golden 16 header/missing forms.
 - **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
   missing forms; then M1..M9 per plan.
 - **Skipped so far:** none this round.

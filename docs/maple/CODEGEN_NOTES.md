@@ -26,6 +26,13 @@ All 12 tests run under Lune from the repo root gate (`scripts/check-all.sh` runs
 4. **Query loops** compile to `world:query(...)` with `:without(T)` for `!T`
    terms (r4), in-place value updates (r3), and struct-field rebuilds for
    component structs (r12: `Health.set(e, { hp = hp.hp + 1 })`).
+   **Bindings (O-21/D035, SPEC §4.4):** every query term takes one positional
+   slot; terms with no variable are padded with `_` when a later term binds
+   (`for e, _, pos in world:query(Hostile, Position)`); optional terms are
+   excluded from the query and read with `world:get` after the loop opens;
+   a wildcard pair binds the slot value for a valued relation or a
+   `world:target(e, Rel)` local for an unvalued one (pinned by
+   `maple/codegen/query-bindings.test.luau`).
 5. **Hooks:** `on change` → `world:changed(Comp, fn)` (run evidence, SPEC §7.1);
    `on add`/`on remove` → `world:added`/`world:removed`. **Several hooks per
    component are allowed** (O-14f, D-era spec §7.1): each compiles to its own

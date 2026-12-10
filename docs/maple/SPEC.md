@@ -290,6 +290,33 @@ local movableQuery = @cached query { Position, Velocity }
 auto-invalidates on archetype create/delete, errors only for a query with no positive/with
 term (C3). Cached queries are re-iterable (Q14).
 
+### 4.4 Loop bindings (O-21; run-verified, D035)
+
+After `e`, a `for` loop binds one variable per query term **that carries data**, in the
+order the terms are written. What each term contributes:
+
+| term | variable | where the value comes from |
+|---|---|---|
+| required value component (`Position`) | yes — the value | iteration slot |
+| read-only (`-Velocity` / `read Velocity` / `const Velocity`) | yes — the value; writing back is `MAPLE0504` | iteration slot |
+| optional (`?Shield` / `+Shield`) | yes — may be `nil` | separate `world:get(e, Shield)` after the loop opens (D011 — the term is **not** part of the query) |
+| wildcard pair, **valued** relation (`DealsDamage(_)`) | yes — the pair's value | iteration slot |
+| wildcard pair, **unvalued** relation (`Targeting(_)`) | yes — the target entity | `world:target(e, Targeting)` inside the loop (C14) |
+| pair with a given target (`ChildOf(player)`) | none — filter | — |
+| tag (`Hostile`) | none — filter | — |
+| `with` / `&`, `without` / `!` | none — modifiers | — |
+
+**Positional slots and `_` padding:** every query term occupies exactly one positional
+slot in jecs iteration, carrying the term's stored value or `nil` (run evidence:
+`maple/spike/r1_o21_bindings.luau`, pinned by `maple/codegen/query-bindings.test.luau`
+in the gate). Terms with no variable still take their place, so codegen emits `_` for
+an unbound term that precedes a bound one — `for e, _, pos in world:query(Hostile,
+Position)` — and may omit trailing unbound slots. Variables sourced from `get`/`target`
+are locals declared immediately after the loop opens (packed per `CODEGEN_NOTES.md`).
+
+**Known limit:** for a valued wildcard relation the single variable is the *value*, so
+one loop cannot also bind that pair's target (BACKLOG: expose `world:target` syntax).
+
 ## 5. Relationships in code (draft §5 usage)
 
 ```maple
@@ -678,6 +705,7 @@ spike disproved it; `unverified` = nobody has checked.
 | C26 | Mint side markers sit above `className`; `defaultSide = shared\|none` in `mint.config`; side diagnostics are `MINT0901`–`MINT0905` | **verified (source: `docs/MINT/docs/LANGUAGE.md:9-45`, `ERRORS.md:645-694`)** |
 | C27 | `CollectionService:GetInstanceRemovedSignal(tag)` fires under two conditions: the tag is removed with `RemoveTag`, **or** an instance with the tag leaves the DataModel (destroy or unparent) | **verified (official docs fetched 2026-12-09: create.roblox.com CollectionService reference / Roblox/creator-docs `CollectionService.yaml`)** |
 | C28 | `Instance.Destroying` exists and fires when the instance (or an ancestor) is destroyed with `Destroy()`; `SignalBehavior` chooses immediate vs deferred timing | **verified (API dump `docs/MINT/spikes/analyze/globalTypes.d.luau:9451` + official Instance docs fetched 2026-12-09)** |
+| C29 | jecs iteration yields one positional slot per query term (value or `nil`, in written order); `with`/`without` add no slot; valued pairs (wildcard or given target) yield their value; `world:target(e, Rel)` returns the pair's target; `world:add` is idempotent while repeated `set` re-fires `changed` | **verified (run `maple/spike/r1_o21_bindings.luau` + `r1_o21_hooks_probe.luau`, 2026-12-09; asserted by `maple/codegen/query-bindings.test.luau`)** |
 
 Contradictions found: the spike contradicted one first-pass reading — `world:exists` looked
 like the existence API but is generation-blind (Q7), hence `contains` is mandated. Against

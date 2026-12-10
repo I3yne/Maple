@@ -127,13 +127,13 @@ function Binding:bindTag(tag: string, comp: any)
 	self._tagComponents[tag] = comp
 	for _, inst in cs:GetTagged(tag) do
 		local e = self:entityFor(inst, tag)
-		self.world:set(e, comp, true)
+		self.world:add(e, comp) -- tag semantics: add is idempotent (probe D035)
 	end
 	-- Signal names follow the CollectionService API shape (hand-made fixture in
 	-- tests; real-Studio verification is an owner check — labelled unverified).
 	cs:GetInstanceAddedSignal(tag):Connect(function(inst: any)
 		local e = self:entityFor(inst, tag)
-		self.world:set(e, comp, true)
+		self.world:add(e, comp) -- fires `added` once; re-lookup is a no-op
 	end)
 	cs:GetInstanceRemovedSignal(tag):Connect(function(inst: any)
 		-- Fires on RemoveTag AND on DataModel exit (official docs): only a

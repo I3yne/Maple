@@ -441,3 +441,36 @@ the decision itself.
   correctness — the tag component was never removed on exit).
 - **importance:** medium
 - **changes-syntax:** no
+
+## D035 — Query loop binding rule (O-21, run-verified against vendored jecs) (2026-12-09, R1-M0(c))
+
+- **What:** the loop-variable rule written into SPEC §4.4: after `e`, one
+  variable per data-carrying term in written order — required/read-only value
+  components from the iteration slot; optional terms from a separate
+  `world:get` (D011, not in the query); a wildcard pair binds the pair's
+  **value** when the relation is declared valued and otherwise the **target**
+  via `world:target(e, Rel)`. Tags, given-target pairs and `with`/`without`
+  bind nothing; because every query term still occupies a positional slot,
+  codegen pads unbound terms with `_`.
+- **Why (runs, 2026-12-09):** `maple/spike/r1_o21_bindings.luau` proved the
+  slot layout (`query(Velocity, pair(ChildOf,w), Position)` yields
+  `vel, nil, pos` — positional nils, C10), that tags/given pairs yield `nil`
+  (C6/C7), valued pairs yield their value whether wildcard or given (C9/C13),
+  and `world:target(e, ChildOf)` returns the target (C14). `r1_o21_hooks_probe`
+  showed `world:add` is idempotent while repeated `world:set` re-fires
+  `changed` — hence tag components use `add`. O-21's proposal was verified
+  and **corrected in two places**: a wildcard pair never yields the target
+  from iteration (it yields the value or `nil` — the target comes from
+  `world:target`), and a *valued* given-target pair does yield its value.
+- **Alternatives:** bind `nil` slots as real variables (dead bindings, lies);
+  always bind the wildcard target (breaks golden 21, which binds the value);
+  drop the SPEC §5 `Targeting(_)` example (loses the draft's own usage).
+- **How to overrule:** edit SPEC §4.4 + the gate test together.
+- **Affects:** SPEC §4.4/§5, claims C29, `maple/codegen/query-bindings.test.luau`
+  (new, in the gate), `maple/runtime/binding.luau` (tag components use `add`),
+  CODEGEN_NOTES (padding), BACKLOG (valued-wildcard target limit).
+- **Still unknown:** whether Studio behaves identically (jecs is the same
+  vendored code — expected, not run there); performance of `world:target` in
+  hot loops (unmeasured).
+- **importance:** high
+- **changes-syntax:** no

@@ -31,3 +31,5 @@ findings. Round 1+ picks these up in roughly this order.
 | `service` statement golden | GOLDEN_COVERAGE cuts | no headless behaviour to assert; the service seam is exercised by the fake-RunService goldens |
 | feature 10's signals half (immediate-signal golden) | GOLDEN_COVERAGE cuts | blocked on D024/N9 (keyword not implemented yet) |
 | Q15 `Rollback` side behaviour | D006 (docs silent; Studio showed connects both sides, never observed firing) | owner spot-check optional; `MAPLE0515` warning covers the caveat |
+| Bind the **target** of a valued wildcard relation in the same loop as its value | D035 (SPEC §4.4 known limit) | one variable per term; `world:target` exists (C14) but no syntax exposes it yet — a `Targeting(_)`-style second binding or a target keyword would need a draft change |
+| `world:target` performance in hot loops | D035 (unmeasured) | measure before recommending it in hot paths |

@@ -10,6 +10,7 @@ Regenerate after every new decision: `scripts/gen-round-summary.sh`.
 
 ### high
 
+- **D035 — Query loop binding rule (O-21, run-verified against vendored jecs) (2026-12-09, R1-M0(c))** (no syntax change): the loop-variable rule written into SPEC §4.4: after `e`, one variable per data-carrying term in written order — required/read-only value components from the iteration slot; optional terms from a separate `world:get` (D011, not in the query); a wildcard pair binds the pair's **value** when the relation is declared valued and otherwise the **target** via `world:target(e, Rel)`.
 - **D025 — Sides of the `@world` and `@schedule` files (2026-12-10, B2)** (changes syntax): both files are inherently `@shared`: they must **not** carry a side marker (`MAPLE0508` if they do).
 - **D024 — `signal` borrows Mint's runtime; keyword lands in Round 1 (2026-12-10, B2)** (changes syntax): the draft's §7.4 "borrow Mint's signal" means: Maple's `signal` declarations compile to Mint's `runtime/Signal.luau` (+ its vendored SignalPlus), copied into `maple/runtime/` when the keyword is implemented (Round 1).
 - **D021 — `on change` drops the `old` parameter (2026-12-10, B2)** (changes syntax): signature is `on change Health(e, new)` — two parameters.

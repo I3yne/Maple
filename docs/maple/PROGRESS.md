@@ -1,6 +1,44 @@
 # Maple progress
 
-## Resume point
+## Resume point (Round 1: the compiler)
+
+- **Branch:** `round1-compiler` (from latest main `63f7909`, the merged PR #1).
+  New PR opened early; not merged; `main` untouched. NOTE: this clone is
+  **shallow** (history cut at the merge — Round 0 intermediate commits are not
+  local; fetch/unshallow from GitHub if history is needed).
+- **Plan:** `docs/maple/ROUND1_PLAN.md` (read); `ROUND0_INPUTS.md` §8+§9
+  present (O-12..O-22, F-03, F-04); `AGENT_WORKFLOW.md` read. Rules: ROUND0_PLAN
+  §4 except where ROUND1_PLAN §3 changes it; F-03 = trust only DECISIONS.md +
+  SPEC.md (my Round 0b chat table was wrong).
+- **Current milestone:** R1-M0 housekeeping.
+  - **M0(a) ✓** Mint-gate call removed from `scripts/check-all.sh` (it was
+    already commented on main; the block + stale header are now gone),
+    `scripts/check-mint.sh` added (opt-in), and the missing
+    `maple/codegen/*.test.luau` gate section added (the O-12 sweep
+    `line-correspondence.test.luau` was orphaned — header promised a glob the
+    gate did not have; now runs, 21/21 ok).
+  - **Gate measured: EXIT=0 in 3s** (`/tmp/gate.log`: 21 golden + 4 runtime +
+    1 codegen + 2 selftests). Old gate time not re-measured (Mint gate
+    removed; Round 0b runs were minutes).
+  - Tools: fresh sandbox restored with `MINT_SANDBOX_OFFLINE=1
+    MINT_ALLOW_TOOL_FALLBACK=auto bash setup-tools.sh` (SETUP_EXIT=0; lune
+    0.10.5, luau-lsp 1.70.1, Rojo 7.7.0). `setup-zed-tools.sh` NOT needed
+    anymore for the Maple gate (Mint gate out).
+- **Next step:** R1-M0(b) — summary generator `scripts/gen-round-summary.sh`
+  + gate check (wrong id/title fails), regenerate `ROUND_SUMMARY.md` from the
+  real DECISIONS.md, show the diff vs the wrong chat table in PROGRESS.
+- **Then:** M0(c) O-18→SPEC §8.2 + goldens 05/06, O-21→SPEC §4 binding rule
+  with example table; M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header
+  / missing forms; then M1..M9 per plan.
+- **Skipped so far:** none this round.
+- **Workspace note (rule 11):** the stale Round 0b workspace copies were
+  replaced by main's versions before branching: `ROUND0_INPUTS.md` (missing
+  §9), `ROUND1_PLAN.md` (absent), `docs/MINT/Cargo.lock` (+24 lines on main),
+  `scripts/check-all.sh` (owner had commented the Mint call). Nothing of the
+  stale copies differed from main beyond these (staged tree verified equal to
+  `origin/main` before checkout).
+
+### Round 0b history (previous round, complete)
 
 **Round 0b COMPLETE: B0 ✓ B1 ✓ B2 ✓ B3a–e ✓ B4 ✓ B5 ✓ B6 ✓ B7 ✓** (all
 committed+pushed). Full gate **GATE EXIT=0** in `/tmp/gate.log` — run *without*

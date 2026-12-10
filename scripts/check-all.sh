@@ -1,18 +1,13 @@
 #!/usr/bin/env bash
 # Maple's one gate (AGENT_WORKFLOW rule 6).
 #   bash scripts/check-all.sh > /tmp/gate.log 2>&1; echo "EXIT=$status"
-# Runs Mint's imported gate unchanged (docs/MINT/scripts/check-all.sh) and then
-# Maple's own checks. Every Maple check has a mutation self-test (scripts/*selftest*).
+# Maple-only since Round 1 R1-M0(a) (O-19): Mint's imported gate is NOT run
+# here (too slow, Mint is unchanged); the opt-in path is scripts/check-mint.sh.
+# Every Maple check has a mutation self-test (scripts/*selftest*).
 set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 status=0
-
-# Mint's script must run with `scripts/` as its dirname (it resolves sibling
-# scripts relative to its own path after cd'ing to its root), so invoke it the
-# way it was written to be invoked: from inside docs/MINT. File unchanged.
-#echo "== Mint gate (docs/MINT/scripts/check-all.sh, unchanged) =="
-#(cd docs/MINT && bash scripts/check-all.sh) || status=$?
 
 echo
 echo "== Maple checks =="
@@ -49,6 +44,22 @@ if compgen -G "maple/runtime/tests/*.luau" > /dev/null; then
   fi
 else
   echo "SKIP: no maple/runtime/tests/*.luau yet (M4)"
+fi
+
+# O-12 line correspondence + other maple/codegen checks. These use paths
+# relative to their own directory, so run them with cwd = maple/codegen.
+if compgen -G "maple/codegen/*.test.luau" > /dev/null; then
+  if command -v lune >/dev/null 2>&1 || [[ -x docs/MINT/tools/lune ]]; then
+    LUNE=$(command -v lune || echo docs/MINT/tools/lune)
+    echo "-- codegen checks ($LUNE) --"
+    for t in maple/codegen/*.test.luau; do
+      echo "codegen: $t"
+      (cd maple/codegen && "$LUNE" run "$(basename "$t")") || status=$?
+    done
+  else
+    echo "FAIL: lune not found; codegen checks cannot run" >&2
+    status=1
+  fi
 fi
 
 # Mutation self-tests: each new check must be shown able to fail.

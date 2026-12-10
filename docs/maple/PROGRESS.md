@@ -24,12 +24,25 @@
     MINT_ALLOW_TOOL_FALLBACK=auto bash setup-tools.sh` (SETUP_EXIT=0; lune
     0.10.5, luau-lsp 1.70.1, Rojo 7.7.0). `setup-zed-tools.sh` NOT needed
     anymore for the Maple gate (Mint gate out).
-- **Next step:** R1-M0(b) — summary generator `scripts/gen-round-summary.sh`
-  + gate check (wrong id/title fails), regenerate `ROUND_SUMMARY.md` from the
-  real DECISIONS.md, show the diff vs the wrong chat table in PROGRESS.
-- **Then:** M0(c) O-18→SPEC §8.2 + goldens 05/06, O-21→SPEC §4 binding rule
-  with example table; M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header
-  / missing forms; then M1..M9 per plan.
+  - **M0(b) ✓** `scripts/gen-round-summary.sh` (python in sh, `--check` mode,
+    `MAPLE_ROOT` override for the selftest) generates `ROUND_SUMMARY.md` from
+    DECISIONS.md; every entry D001–D033 now carries `importance:` +
+    `changes-syntax:` (rubric in the DECISIONS preamble). Gate section
+    `round-summary freshness` + mutation self-test
+    `scripts/selftest-round-summary.sh` (unknown id / wrong title / stale
+    body all rejected; baseline passes). Gate: **EXIT=0, 3s**.
+  - **F-03 demonstration (old wrong file vs generated):** the old hand-written
+    summary said `D019 @schedule/@world attribute-only`, `D020 spawn()`,
+    `D028 type/let/array[T] type system` and listed a fake id `D019a`; the
+    generated file says `D019 Main.resource on an already-existing resource`,
+    `D020 Round 1 meaning of in <World>`, `D028 Startup file-list entries are
+    unique file stems` — matching DECISIONS.md exactly (gate-proven).
+- **Next step:** R1-M0(c) — O-18 into SPEC §8.2 + goldens 05/06 (tag removal
+  = remove the Maple tag, despawn only on Instance destroy); O-21 binding rule
+  into SPEC §4 with the example table (verify against jecs query iteration
+  Q2/Q4 first).
+- **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
+  missing forms; then M1..M9 per plan.
 - **Skipped so far:** none this round.
 - **Workspace note (rule 11):** the stale Round 0b workspace copies were
   replaced by main's versions before branching: `ROUND0_INPUTS.md` (missing

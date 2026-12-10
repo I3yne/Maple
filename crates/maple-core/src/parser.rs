@@ -331,7 +331,7 @@ impl<'a> Parser<'a> {
                 }
                 let end = self.expect("}", "close the phase list with `}`")?;
                 stmts.push(ScheduleStmt::Schedule {
-                    event: event.value,
+                    event,
                     phases,
                     span: Span::new(self.source, start.start, end.end),
                 });
@@ -2064,7 +2064,7 @@ mod tests {
             FileBody::Schedule(stmts) => {
                 assert_eq!(stmts.len(), 3);
                 assert!(matches!(&stmts[0], ScheduleStmt::Schedule { event, phases, .. }
-                    if event == "Heartbeat" && phases.len() == 3));
+                    if event.value == "Heartbeat" && phases.len() == 3));
                 assert!(matches!(&stmts[1], ScheduleStmt::Startup { phase, stems, .. }
                     if phase == "PreStartup" && stems.len() == 1));
                 assert!(matches!(&stmts[2], ScheduleStmt::Enable { enable: true, .. }));

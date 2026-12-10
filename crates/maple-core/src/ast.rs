@@ -48,7 +48,7 @@ pub struct WorldDecl {
 pub enum ScheduleStmt {
     /// `schedule Heartbeat { Input Update FixedUpdate { dt = 1/60 } }`
     Schedule {
-        event: String,
+        event: Spanned<String>,
         phases: Vec<Phase>,
         span: Span,
     },

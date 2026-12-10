@@ -24,3 +24,22 @@ fn unknown_command_fails() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("frobnicate"), "stderr names the command: {err}");
 }
+
+#[test]
+fn explain_prints_a_catalog_entry() {
+    let out = maple().args(["explain", "MAPLE0504"]).output().expect("run");
+    assert!(out.status.success(), "explain must exit 0");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.starts_with("MAPLE0504 —"), "{text}");
+    assert!(text.contains("Certainty:"), "{text}");
+
+    // An unknown code is a usage error (exit 2, Mint's convention).
+    let bad = maple().args(["explain", "MAPLE9999"]).output().expect("run");
+    assert_eq!(bad.status.code(), Some(2), "unknown code must exit 2");
+}
+
+#[test]
+fn explain_without_a_code_is_a_usage_error() {
+    let out = maple().arg("explain").output().expect("run");
+    assert_eq!(out.status.code(), Some(2));
+}

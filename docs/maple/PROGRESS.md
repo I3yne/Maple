@@ -104,9 +104,31 @@
     inputs parse** too (they are multi-file documents split on
     `-- ==== FILE:` markers). `cargo test --workspace`: 2 + 62 + 7 green;
     gate **EXIT=0**.
-- **Next step:** R1-M3 semantics — validate analysis on the parsed tree
-  (every `MAPLE05xx` of SPEC §13 with source locations, D038 catalog),
-  `maple explain` in the Mint style, catalog/docs coverage tests.
+- **R1-M3 ✓ semantics:** `crates/maple-core/src/analyze.rs` implements
+  every SPEC §13 row with source locations — two-pass (project context:
+  worlds/phases/components/tags/structs/relations/`on change` hooks, then
+  per-file walk): **0501** undeclared phase (startup builtins exempt),
+  **0502** unusable/client-only event handlers, **0503** struct template
+  presence (O-01 first-letter match, own-struct exemption), **0504**
+  read-only/unknown-type writes (D035 binding alignment), **0505** misplaced
+  side markers, **0506** phase redeclaration, **0507** unschedulable events,
+  **0508** side marker on @world/@schedule, **0509** non-default world use
+  (declared + `in` + world-qualified calls), **0510** in-place mutation with
+  an `on change` hook (warn), **0511** other-entity mutation in a query loop
+  (warn, state kept through nested blocks), **0512** `on change` arity
+  `(e, new)`, **0513** duplicate startup stems, **0514** annotation targets,
+  **0515** `Rollback` scheduled (warn). 21 analyze tests green (each code
+  fires with the right line; clean project + builtin phases report nothing).
+  `maple explain <code>` (maple-cli `explain.rs`, Mint's format incl.
+  certainty/fix vs causes) + 4 CLI tests (exit 0/2, unknown code).
+  **Golden analysis integration:** all 21 golden projects analyzed —
+  exactly the documented known findings: 7× `MAPLE0501` (goldens have no
+  @schedule file; their headers say "hand-written, not compiled" — M5's
+  GOLDEN_DIFF decides: add schedule chunks or overrule) and 1× `MAPLE0515`
+  warning (golden 20 schedules Rollback on purpose, O-08). Workspace tests
+  3+4+83+7+1 green; gate **EXIT=0**.
+- **Next step:** R1-M4 codegen — line correspondence (O-12) and source map
+  from the analyzed tree; CODEGEN_NOTES contract.
 - **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
   missing forms; then M1..M9 per plan.
 - **Skipped so far:** none this round.

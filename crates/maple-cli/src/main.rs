@@ -5,6 +5,8 @@
 //! milestones. The shell follows Mint's CLI shape (MINT_AUDIT §2.2 `cli.rs`
 //! = adapt), copied milestone by milestone rather than up front (D037).
 
+mod explain;
+
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -17,9 +19,9 @@ Commands (land with R1-M6 unless noted):
   check     analyze a project and report diagnostics
   init      scaffold a new Maple project
   map       print the generated -> source map
-  explain   explain a MAPLE#### diagnostic
-  doctor    check the local toolchain
-  watch     rebuild on change (if cheap)
+  explain   explain a MAPLE#### diagnostic (R1-M3)
+  doctor    check the local toolchain (R1-M6)
+  watch     rebuild on change (R1-M6, cuttable)
 
 Options:
   -V, --version   print version
@@ -36,6 +38,19 @@ fn main() -> ExitCode {
         Some("--help") | Some("-h") | None => {
             print!("{HELP}");
             ExitCode::SUCCESS
+        }
+        Some("explain") => {
+            let Some(code) = args.next() else {
+                eprintln!("usage: maple explain <code>  (e.g. maple explain MAPLE0504)");
+                return ExitCode::from(2);
+            };
+            match explain::run(&code) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(message) => {
+                    eprintln!("maple: {message}");
+                    ExitCode::from(2)
+                }
+            }
         }
         Some(other) => {
             eprintln!("maple: unknown command `{other}` (try `maple --help`)");

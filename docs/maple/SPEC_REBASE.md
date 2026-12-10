@@ -9,8 +9,9 @@ as the fact forces — the row says so.
 **v1 treatment** values: `same` (v1 already matched) / `different` (v1 said something else) /
 `absent` (v1 did not cover it) / `invented` (v1 made it up against the draft).
 
-**Resolution** values: `draft wins` / `spike wins (Qn)` / `owner (O-nn)` / `agent → B2` (new
-decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs owner decision`.
+**Resolution** values: `draft wins` / `spike wins (Qn)` / `owner (O-nn)` / `agent decision`
+(logged in DECISIONS.md; the re-base itself is **D018**, the individual calls D019–D028) /
+`needs owner decision`.
 
 ---
 
@@ -26,7 +27,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 | 1.6 | Comma rule | Maple braces: one line ⇒ commas required; multi-line ⇒ commas optional everywhere; Luau tables keep Luau rules | same intent (v1 §5) but v1's body list differed; draft explicitly includes `@world`, `@schedule` | owner | O-04 |
 | 1.7 | Line correspondence | user-logic lines keep `.mple` line numbers; declarations exempt but must not shift later logic lines; method decided after studying Mint | different: v1 said "kept where cheap" (§11) | owner (supersedes v1) | O-12; method → B3(d) |
 | 1.8 | Packages | plain Luau (Wally) packages only; no Maple-shipping libraries | same (O-09) | owner | O-09 |
-| 1.9 | File sides | `@server` / `@client` / `@shared`; no marker ⇒ `@shared`; mirror Mint's placement/diagnostics; sides affect phases (§6.2) and one-sided services; agent decides how sides apply to the one `@world` / `@schedule` file | different: v1 §1.2 invented its own marker rules and side table | owner marker model + agent → B2 (world/schedule handling, Mint's rules checked first) | O-16; agent → B2 |
+| 1.9 | File sides | `@server` / `@client` / `@shared`; no marker ⇒ `@shared`; mirror Mint's placement/diagnostics; sides affect phases (§6.2) and one-sided services; agent decides how sides apply to the one `@world` / `@schedule` file | different: v1 §1.2 invented its own marker rules and side table | owner marker model + agent decision (world/schedule handling, Mint's rules checked first) | O-16; **D025** |
 
 ## §2.1 World declaration (`@world`)
 
@@ -47,7 +48,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 | 2.2.4 | `resource GameClock { … }` | world-level singleton component | same (v1 §2.4, O-06, Q11) | owner | O-06 |
 | 2.2.5 | Component = type | component/resource/tag names act as Luau types; may not collide with other type/global names | same (v1 §2.2, O-07 constraint) | owner constraint | O-07 |
 | 2.2.6 | `Main.resource(GameClock, { … })` create; `Main.get(GameClock)` read | creation via `resource`, not `add`; read via `get` (nil if absent) | same (O-06; v1 §2.4) | owner | O-06 |
-| 2.2.7 | Already-exists behaviour of `Main.resource` | draft silent | v1: debug assert + release no-op `[designed here]` | **agent → B2** (log; spike line in ROUND0_SPIKE Q11 points here) | D018 set |
+| 2.2.7 | Already-exists behaviour of `Main.resource` | draft silent | v1: debug assert + release no-op `[designed here]` | agent decision | **D019** (spike Q11 pointer resolves here) |
 | 2.2.8 | One-file recommendation; compiler merges anyway | components/tags may live anywhere; registry merges at compile | same (v1 §2.2) | same | — |
 
 ## §2.3 Entity template (`struct`)
@@ -64,7 +65,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 | # | Draft construct | Draft (short) | v1 treatment | Resolution | Decision |
 |---|---|---|---|---|---|
 | 2.4.1 | `entity slime { Position = {…} Health = 200 Hostile }` | named entity spawns **immediately**, returns `EntityId`; body = component values / bare tags | same intent (v1 §2.5) | same | O-01 |
-| 2.4.2 | `entity shopkeeper in Lobby { … }` | explicit world | different: v1 kept `in <World>` only as deferred syntax (§12) | draft wins syntactically; **Round 1 behaviour → agent B2** (see 3.1) | agent → B2 |
+| 2.4.2 | `entity shopkeeper in Lobby { … }` | explicit world | different: v1 kept `in <World>` only as deferred syntax (§12) | draft wins syntactically; Round-1 behaviour decided | **D020** |
 | 2.4.3 | `entity jack in Lobby, Main { … }` | static multi-world membership | absent (v1 had no multi-list form) | draft wins; usage deferred (§3) | inputs §5 |
 | 2.4.4 | Comma examples: goblin one-line **with** commas; barrel one-line **without** ⇒ rejected; apple multi-line optional | O-04 applied to entity bodies | same rule (v1 §5) | owner | O-04 |
 | 2.4.5 | `local bullet: EntityId = entity { … }`, `local npc = entity in Lobby { … }` | dynamic construction as an expression | same (v1 §2.5 dynamic forms; O-02 default world) | same | O-02 |
@@ -85,7 +86,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 |---|---|---|---|---|---|
 | 2.6.1 | `hp -= 1` on non-table component ⇒ rewritten to `World:set(e, Health, hp-1)`; explicit `e.set` also fine | O-03 rewrite | same (O-03) | owner | O-03 |
 | 2.6.2 | `pos.x += vel.x * dt` on table component ⇒ in-place field write | table components mutate in place | same (spike Q2: stored by reference) | spike (Q2) | — |
-| 2.6.3 | in-place write does **not** fire `on change`; only `set` does; compiler should warn where detectable | warning is an agent detail | same fact (spike Q5); v1 documented it but had no warning plan | spike (Q5); **warning detail → agent B2** | agent → B2 |
+| 2.6.3 | in-place write does **not** fire `on change`; only `set` does; compiler should warn where detectable | warning is an agent detail | same fact (spike Q5); v1 documented it but had no warning plan | spike (Q5); warning detail decided | **D023** (`MAPLE0510`, warn) |
 | 2.6.4 | editing/deleting the iterated entity's own components is safe; mutating **other** entities mid-loop is unsafe | iteration-mutation rule | same (v1 D004, spike Q12) | spike (Q12) + D004 | D004 |
 
 ## §3 Multi-world & cross-world access (deferred)
@@ -94,7 +95,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 |---|---|---|---|---|---|
 | 3.1 | Deferred status | design goal only; `in <World>` syntax kept; Round 1 = single default world | same (v1 §12) | owner (inputs §5: deferred) | inputs §5 |
 | 3.2 | Static membership / ID mapping / cross-world calls + `Lobby query {…}` example | membership decided at creation; mapper only for multi-world entities; calls go through destination world | same design (v1 §12) | draft wins (kept for later rounds) | — |
-| 3.3 | Round-1 meaning of `in <otherWorld>` | draft silent (defers use) | absent in v1 | **agent → B2**: accept `in <default>`, compile-error `MAPLE05xx multi-world deferred` for others (keeps syntax free per inputs §5) | agent → B2 |
+| 3.3 | Round-1 meaning of `in <otherWorld>` | draft silent (defers use) | absent in v1 | agent decision: `in <default>` compiles, other worlds `MAPLE0509` (keeps syntax free per inputs §5) | **D020** |
 
 ## §4.1 Query declaration & iteration
 
@@ -103,7 +104,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 | 4.1.1 | `query movable { Position Velocity }` (named, brace body) | named query declaration | different: v1 §4.1 used `query Health, Position` / `:with` chains | draft wins (O-14a context: markers/shape are the draft's) | draft |
 | 4.1.2 | `local movableQuery = query { Position, Velocity }` | query value in a local | same idea (v1 `local q = query …`), different body syntax | draft wins (syntax) | — |
 | 4.1.3 | `for e, pos, vel in query { Position, Velocity } do … end` | loop form, no `.iter()` | same idea (v1 §4.1), different term placement | draft wins (syntax) | — |
-| 4.1.4 | `for e, burn in Lobby query { Burning, !Dead } do` | world-qualified query | absent in v1 (deferred multi-world only) | draft wins syntactically; Round 1: qualified world must be the default world (see 3.3) | agent → B2 |
+| 4.1.4 | `for e, burn in Lobby query { Burning, !Dead } do` | world-qualified query | absent in v1 (deferred multi-world only) | draft wins syntactically; Round 1: qualified world must be the default world | **D020** |
 
 ## §4.2 Query expressions
 
@@ -148,7 +149,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 | 6.2.1 | One `@schedule` file, no other syntax | project-wide schedule file | same (v1 §1.1) | same | — |
 | 6.2.2 | `schedule Heartbeat { Input PreUpdate Update PostUpdate FixedUpdate { dt = 1/60 } Cleanup }` | per-event `schedule <Event> { phases in order }` statements | different: v1 `on Heartbeat { Update Physics }` inside one big `@schedule { … }` block | draft wins (plan §1 names this) | O-05 (order between phases = the listed order) |
 | 6.2.3 | `schedule RenderStepped { Camera UI }` example | second event block | different (v1 same idea, different form) | draft wins | — |
-| 6.2.4 | `PreStartup { file_name file2_name }` | startup **file order** per phase, listed top-down | different: v1 discovered the file list from the project index `[designed here]` | draft wins (explicit list) | draft; discovery dropped |
+| 6.2.4 | `PreStartup { file_name file2_name }` | startup **file order** per phase, listed top-down | different: v1 discovered the file list from the project index `[designed here]` | draft wins (explicit list); entries = unique file stems | draft; discovery dropped; **D028** |
 | 6.2.5 | `FixedUpdate { dt = 1/60 }` inside a schedule | fixed timestep declared in the schedule file | different: v1 exposed `Main.schedule.setFixed(...)` as runtime API only | draft wins (declaration in file); runtime enable/disable stays (6.2.9) | draft; cap semantics keep v1/D-schedule design (cap + drop backlog) |
 | 6.2.6 | Coverage: every usable RunService event nameable; side rule per handler file; unusable events = compile error; `Rollback` usable **with warning** | Q15 table is the source; `Misprediction`, `RobloxGuiFocusedChanged` = errors | same (v1 §7.2; D006) | owner O-14c + spike Q15 | O-14c, D006, Q15 |
 | 6.2.7 | Home schedule = first `schedule` statement in the file | buffer rotation point | different wording (v1: first `on <Event>` block); same meaning | owner O-08, draft form | O-08 |
@@ -162,8 +163,8 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 | 7.1.1 | `on add Health(e, hp) … end`, `on remove Health(e) … end`, `on change Health(e, old, new) … end` | Luau-style hook blocks | different: v1 `on add Health(e, v) { … }` (braces) | draft wins (block style) | draft |
 | 7.1.2 | Multiple hooks per component allowed | several `on add Health` compile to multi-listener signals | **different: v1 made a second hook a compile error** (MAPLE05xx duplicate hook, N6) | owner O-14f: error removed; multi-listener is real (`world:changed` multi-listener + `world:added`, spike Q5) | O-14f, Q5 |
 | 7.1.3 | `on change` fires only on `set`, never on in-place table writes | — | same (Q5) | spike (Q5) | — |
-| 7.1.4 | `old` parameter in `on change` | draft notes jecs hooks carry **no old value** `[spike Q5]`; agent chooses: drop `old` or store it | absent in v1 (v1 also had no `old`) | **agent → B2**: drop `old` (signature `(e, new)`); storing old would add a write-path cost on every `set`, contradicting zero-overhead (1.3); alternative logged | agent → B2 |
-| 7.1.5 | `on construct Entity(e)` / `on destroy Entity(e)` | entity lifecycle hooks; coverage limited by what jecs offers; agent defines it | different: v1 invented `on spawn` / `on despawn` (O-14e drops them) | owner O-14e; **coverage → agent B2** (see decision) | O-14e, Q7/Q9; agent → B2 |
+| 7.1.4 | `old` parameter in `on change` | draft notes jecs hooks carry **no old value** `[spike Q5]`; agent chooses: drop `old` or store it | absent in v1 (v1 also had no `old`) | agent decision: drop `old` (signature `(e, new)`); storing old would tax every `set`, contradicting zero-overhead (1.3) | **D021** |
+| 7.1.5 | `on construct Entity(e)` / `on destroy Entity(e)` | entity lifecycle hooks; coverage limited by what jecs offers; agent defines it | different: v1 invented `on spawn` / `on despawn` (O-14e drops them) | owner O-14e; coverage decided | O-14e; **D022** |
 | 7.1.6 | `on enable Input()` / `on disable Input()` | phase state hooks | absent in v1 | draft wins; implementation = scheduler enable/disable callbacks (runtime has enable/disable, M4) | draft |
 | 7.1.7 | Hooks run inside world mutation ⇒ no structural changes in a hook body | documented rule | same (Q5, D004) | spike (Q5) | D004 |
 
@@ -188,7 +189,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 
 | # | Draft construct | Draft (short) | v1 treatment | Resolution | Decision |
 |---|---|---|---|---|---|
-| 7.4.1 | Borrow Mint's `signal` system directly for immediate callbacks | `signal` keyword/feature reused from Mint | absent in v1 (Round 0 cut SignalPlus integration) | draft wins; implementation choice (reuse Mint runtime module vs vendor/signalplus) → B2/B3, I-06 keeps vendors only if used | draft + I-06; agent → B2 |
+| 7.4.1 | Borrow Mint's `signal` system directly for immediate callbacks | `signal` keyword/feature reused from Mint | absent in v1 (Round 0 cut SignalPlus integration) | draft wins; implementation = copy Mint's Signal module when the keyword lands | draft + I-06; **D024** |
 
 ## §8.1 Instance references (`@linked`)
 
@@ -210,7 +211,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 
 | # | Draft construct | Draft (short) | v1 treatment | Resolution | Decision |
 |---|---|---|---|---|---|
-| 8.3.1 | `service Players ReplicatedStorage` and `service { Players, ReplicatedStorage }` | Mint-style service statements (single line / brace list) | absent in v1 (v1 only had a `Services` seam in codegen §10) | draft wins; mirrors Mint (checked in B2 against Mint's own `service` syntax) | draft; I-06/audit §3 |
+| 8.3.1 | `service Players ReplicatedStorage` and `service { Players, ReplicatedStorage }` | Mint-style service statements (single line / brace list) | absent in v1 (v1 only had a `Services` seam in codegen §10) | draft wins; mirrors Mint (Mint also accepts comma lists — both separators parse) | draft; **D027** |
 | 8.3.2 | Packages: plain Luau via Wally only | — | same (O-09) | owner | O-09 |
 
 ## §8.4 Component replication & runtime network filter
@@ -239,7 +240,7 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 | 9.1 | Toolchain & CLI, type checking via luau-lsp + sourcemap, diagnostics/lints, Rojo/Wally, LSP/tree-sitter/Zed, Lune harness | reuse Mint's surrounding tools | same (audit; v1 §9/§11) | draft wins | audit |
 | 9.2 | Language features borrowed: `service`, `signal`, typed remotes (no Maple packages) | — | partially in v1 (services seam; no `signal` keyword) | draft wins (see 7.4, 8.3) | — |
 | 9.3 | Open: transport backend; dynamic world move; which Mint lints; real multi-world | kept open | same (inputs §5) | owner | inputs §5 |
-| 9.4 | Open: `Shutdown` phase (server, `BindToClose`) — agent decides whether to add, with reason | draft leaves it to the agent | absent in v1 | **agent → B2**: recommend adding it as a fifth built-in startup hook bound to `BindToClose` on the server (Mint has it; cheap; O-05's "only names Maple provides" list grows by one) — decision logged at B2, flagged **changes the built-in hook set** | agent → B2 |
+| 9.4 | Open: `Shutdown` phase (server, `BindToClose`) — agent decides whether to add, with reason | draft leaves it to the agent | absent in v1 | agent decision: **not added** — O-05 (owner) pins the four startup hooks; owner beats the draft's open question; kept in BACKLOG | **D026** |
 
 ---
 
@@ -284,6 +285,5 @@ decision, logged in DECISIONS.md when the re-base lands as D018+…) / `needs ow
 | §8.5 | two `@remote(…) event …`; four `emit … to/except …` forms | 8.5.1–8.5.4 |
 | §9 | (prose lists) | 9.1–9.4 |
 
-**Rows without a resolution: none.** Rows resolving to `agent → B2` are decided and logged
-in `DECISIONS.md` when the re-base lands (D018 = "spec re-based on the real draft" plus the
-individual entries that follow it).
+**Rows without a resolution: none.** The re-base landed as **D018** (`DECISIONS.md`); the rows
+that were marked `agent → B2` now cite the decisions that resolved them (D019–D028).

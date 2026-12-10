@@ -1,452 +1,631 @@
-# Maple specification (working spec, Round 0 M2)
+# Maple specification (working spec)
 
-**Status:** working draft for owner review (R0-03). Built from `docs/maple/ROUND0_PLAN.md`, `docs/maple/ROUND0_INPUTS.md` (owner decisions O-01…O-11 win) and the spike results in `docs/maple/ROUND0_SPIKE.md` (finding ids `Q1`–`Q15`, `A1`–`A7`, `B1`–`B3`).
-
-> **Provenance note (read first).** The plan's read-first list names `docs/maple/SPEC_DRAFT_v1.md`; that file **does not exist anywhere in this repository** (searched with `find` and `git ls-tree -r HEAD` before any work; recorded in `PROGRESS.md`). This spec is therefore *not* a rewrite of the draft: it is a reconstruction of the language from the plan, the inputs and the spike. Every construct that neither the plan nor the inputs pins down is marked **[designed here]** and is subject to owner review; the acceptance line "`git diff` of `SPEC_DRAFT_v1.md` is empty" is vacuous (the file is absent and was never created or edited by the agent). Where this spec and any future recovered draft disagree, the owner decisions in `ROUND0_INPUTS.md` and the spike results win.
-
-**Round 0 does not write the compiler.** This spec is the contract Round 1 implements.
-
----
+This spec follows **`SPEC_DRAFT_v2.md`** — the owner's syntax source (F-02). The draft is
+never edited; where this spec adds or tightens something the draft leaves open, the text is
+tagged `[designed here]` or cites the decision (`D0xx`) that did it, and every such difference
+from the draft is listed in **`SPEC_REBASE.md`** (one row per construct). Precedence when
+things conflict: owner decisions in `ROUND0_INPUTS.md` (O-01..O-17, I-11, I-12) > spike facts
+(`ROUND0_SPIKE.md`, tagged `[Qn]`) > the draft > everything else. The Round 0 reconstruction
+("SPEC v1") survives only in git history.
 
 ## 0. Ground rules this spec depends on
 
-- Output is readable Luau; Maple is a source-to-source compiler (I-05). Source extension `.mple` (I-04, O-11).
-- Runtime ECS is the vendored **jecs 1.0.15** (I-03, B1). Every jecs claim below carries a spike finding id or is marked `unverified`.
-- Only **plain Luau packages** are supported (O-09): no Maple-style libraries that ship `.mple` files; the one-registry-per-project rule needs no package story.
-- Phases have **no built-in names** beyond the startup hooks; every frame phase must be declared in `@schedule` (O-05). Order inside one phase is **not promised** (O-05).
-- `schedule` must be able to name **every usable RunService event** (O-08 owner addition; Q15c table).
-- Multi-world (`in <World>`) is **deferred**; the syntax keeps it free (inputs §5).
+- **No compiler in this round** (Round 0/0b): everything here is contract for Round 1.
+- Every jecs/Roblox/Luau statement is tagged in the claims table (§14): `verified (Qn)` =
+  spike run or source line in `ROUND0_SPIKE.md`; `unverified` = nobody has checked.
+- Source extension `.mple` (I-04/O-11); output is readable Luau, one entrypoint per side
+  (I-05); `EntityId` is a plain jecs number, never a handle object (Q1).
+- Only plain Luau packages (Wally) — no Maple-shipping libraries (O-09).
 
----
+## 1. Files, sides and the compilation model (draft §1)
 
-## 1. Files and programs
+### 1.1 File kinds and side markers
 
-### 1.1 File kinds
-
-A Maple project is a tree of `.mple` files (plus plain Luau packages, §10). Each file has exactly one **kind**, decided by its first non-comment, non-blank line:
-
-| Kind | Header | Contains |
-|---|---|---|
-| **world file** | `@world` | world declaration(s) [designed here] |
-| **schedule file** | `@schedule` | phase and schedule declarations (exactly one per project in Round 1; more later — §12) |
-| **source file** | *(none of the above)* | structs, components, tags, relations, resources, entities, queries, events, systems, handlers, functions |
-
-EBNF:
+A Maple project is a tree of `.mple` files (plus plain Luau packages). Each file has exactly
+one **kind**, decided by its first non-comment, non-blank line:
 
 ```ebnf
-File        = [ CommentOrBlank ] , FileKind , { Statement } ;
-FileKind    = "@world" | "@schedule" ;
-CommentOrBlank = "--" ... NEWLINE | NEWLINE ;
+FileKind = "@world" | "@schedule" ;   (* everything else is an ordinary code file *)
 ```
 
-### 1.2 Sides
+**File sides (O-16, D025):** a side marker is `@server`, `@client` or `@shared` and, when
+present, is the **first non-comment, non-blank line** of the file (after `--!strict`-style
+directives) — the file-level analog of Mint's marker above `className`
+(`docs/MINT/docs/LANGUAGE.md:9-11`; diagnostics `MINT0901`-`MINT0905` mirrored below). At
+most one marker per file (`MAPLE0505`). **No marker means `@shared`** (compiled to both
+sides; Mint's configurable `defaultSide` is deliberately not adopted — the draft fixes the
+default). `@world` and `@schedule` files are inherently shared and must **not** carry a
+marker (`MAPLE0508`) — D025; side rules for them are enforced on handler files (§7).
 
-Every file has a **side**: `@server`, `@client`, or neither (= shared, runs in both VMs). The side is written as an own-line or inline attribute immediately after the file kind (or at the top of a source file):
+Ordinary Luau passthrough (`.luau` files) is unchanged from Mint's model.
 
-```mple
-@server
--- or inline:  @client @schedule { ... }   (side attribute before the kind)
+### 1.2 Zero-overhead rewrite and the default world (O-02)
+
+Method-style calls compile straight to jecs: `e.set(Comp, v)` → `world:set(e, Comp, v)`
+(Q1: ids are numbers; Q10: `set` stores by reference). Any statement without `in <World>`
+targets the **default world** — including when the compiler cannot tell which world `e` is
+in (e.g. `e` is a function parameter): default world, never an error (O-02).
+
+### 1.3 The comma rule (O-04, draft §1) — Maple braces only
+
+- A `{ … }` written on **one line** must separate items with `,`.
+- A `{ … }` spanning **several lines** may use `,` or not, everywhere.
+- Luau tables and Luau syntax keep Luau's rules.
+
+Applies to: entity bodies, query bodies, component/struct/event/relation bodies, `@world`
+and `@schedule` blocks, `service { … }`, and any other Maple-owned brace.
+
+### 1.4 Line correspondence (O-12; replaces v1's "kept where cheap")
+
+Code that contains **user logic** — function bodies, `on` handlers, query loops, hook bodies,
+expressions: anywhere a runtime error or debugger can land — is emitted with the **same line
+numbers as the `.mple` source** (like Mint; Mint's own method and limits are studied with
+evidence in `CODEGEN_NOTES.md` §Line correspondence). **Declarations are exempt** (`world`,
+`tag`, `component`, `struct`, `resource`, `relation`, `event`, `entity` declarations and the
+generated registry may be moved, merged or reformatted) — but exempt does **not** mean later
+lines may shift: hoisting or expanding a declaration must not change the line number of any
+user-logic line after it (padding or same-line emission). An `entity { … }` written inside a
+function body counts as logic position-wise: whatever it expands to must not shift the
+following lines. The check lives in the golden harness (B3) and must fail on a shifted
+golden (mutation-tested).
+
+### 1.5 Packages
+
+Only plain Luau packages (Wally, vendored) are supported (O-09). No `.mple`-shipping
+libraries, therefore no package story for the one-registry-per-project rule.
+
+## 2. Declarations (draft §2)
+
+### 2.1 The `@world` file (draft §2.1)
+
+Exactly **one** file per project; inside it **only** `world` statements:
+
+```maple
+@world -- this file is the world file; nothing else may appear in it
+
+world Main { default = true }
+world Lobby
 ```
 
-**[designed here]** (the plan requires side-sensitive diagnostics — "a phase on an event that does not exist on the file's side is a compile-time diagnostic" — but the draft that would have defined the spelling is absent). Side rules:
+- Several worlds may be declared; `default = true` marks the main one; **the first world is
+  the default** when none is marked (O-02's fallback at project level).
+- **Compilation note (Q8, verified):** the compiler merges `@world`, `component` and `tag`
+  declarations into one registry file so ids are created in a fixed order before any world
+  exists — same order ⇒ same ids in every world (C8).
+- Multi-world **use** is deferred (§11); the declaration syntax stays.
 
-- A handler `on <Event…>` in a file whose side does not include the event's side → compile error `MAPLE05xx event not available on this side` (sides per Q15c).
-- `@server`-only services (per `data/sides.json`) used from a client file → Mint's existing side diagnostics pattern applies (Mint `MINT0901`/`MINT0902` are the model; codes become MAPLE* after the rename).
-- Shared files compile into both sides; their handlers run in each VM.
+### 2.2 Components, tags and resources (draft §2.2)
 
-### 1.3 World files and the default world (O-02)
+```maple
+component Velocity {
+	x: number,
+	y: number,
+	z: number,
+}
+component Position { x: number, y: number, z: number }
+component Health: number
+tag Hostile
 
-```mple
-@world
-name Game          -- optional; names the default world
+resource GameClock {
+	elapsed: number,
+	paused: boolean,
+}
 ```
 
-- There is exactly one **default world** in Round 1. Its generated registry lives in the generated registry module (§11).
-- **O-02 (owner):** if no world is named — or the world of an expression cannot be determined from scope (e.g. `e` is a function parameter) — **the default world is always the fallback**. There is no diagnostic for "world unknown"; there is only an optional diagnostic when an explicit `in <World>` names an undeclared world (§12).
-- Multi-world is deferred (§12); `in <World>` parses everywhere the grammar below marks `[in]` but is ignored (with no semantic effect) in Round 1.
+- `component` and `tag` are both components; a `tag` carries no data. One file is
+  recommended, but the registry merges them wherever they sit (Q8).
+- Component/resource/tag names **are type names** — they may not collide with other
+  types or Roblox globals (O-07's constraint; this is why the built-in instance component
+  is `InstanceRef`, D010).
+- Two body forms: record `{ fields }` (multi-line ⇒ commas optional; one line ⇒ commas
+  required, §1.3) or scalar `: Type`. `[designed here]` the scalar form is allowed for
+  `resource` too (the draft shows only the record form; §8.4 already uses scalar
+  components).
+- **Resource creation:** `Main.resource(GameClock, { elapsed = 0, paused = false })` (O-06 —
+  not `Main.add`). If the resource already exists it is a programming error: debug asserts,
+  release keeps the old value (D019). **Read:** `Main.get(GameClock)` →
+  `world:get(GameClock, GameClock)`, `nil` if absent; reading before creating is ordinary
+  Luau nil behaviour — documented, not diagnosed (Q11).
 
----
+### 2.3 Entity template (`struct`, draft §2.3)
 
-## 2. Declarations
-
-### 2.1 Structs (value shapes)
-
-```mple
+```maple
 struct Slime {
-    hp: number
-    speed: number
+	Position
+	Velocity
+	Health
+	Hostile
 }
 ```
 
-- A struct is a compile-time record shape: it types components, entity bodies and (per O-01) checks named entities.
-- One-line form uses the comma rule (§5): `struct V { x: number, y: number }`.
+- A struct is a **template listing existing components/tags** — no field types, no defaults,
+  no spawn. (v1's record-shaped struct is gone; `SPEC_REBASE.md` row 2.3.1.)
+- **Name-only matching (O-01):** `entity slime { … }` is checked against `struct Slime`,
+  ignoring the case of the first letter (`slime` ↔ `Slime`). Anonymous `entity { … }` is
+  unchecked. An explicit annotation (`local e: Slime = entity { … }`) **does** check against
+  that struct (D008): provided component values must fit the template — extra known
+  components allowed; a template component may be missing only if it carries its own struct.
+- `struct` acts as a type like Luau's `type`; it may live in any `.mple` file.
 
-### 2.2 Components and tags
+### 2.4 Relations (draft §5 declarations; kept here with the other declarations)
 
-```mple
-component Health { hp: number }      -- value component; struct-backed
-component Position { x: number, y: number }
-tag Burning                          -- tag: no value, no struct
+```maple
+relation ChildOf
+@exclusive relation Targeting
+relation DealsDamage: number
 ```
 
-- A component's **name is also a type name** (stated in O-07's constraint: a built-in component name must not collide with this rule or with Roblox globals).
-- Compilation: each component/tag becomes one `world:component()` id created by the generated registry in **fixed declaration order** (Q8: same order ⇒ same ids in every world; the registry file is how "ids registered in the same order in every world" is achieved — claim tagged `verified (Q8 run)`).
+- `@exclusive` (attribute **before** `relation`) maps to `jecs.Exclusive`
+  (Q6: pairing a second target replaces the holder's previous pair).
+- A relation with `: Type` stores that value on the pair (Q6: `jecs.pair` + `set`).
+- Cleanup on target deletion uses **jecs defaults** (Q6/Q7: default removes pairs;
+  built-in `ChildOf` deletes children) — **no cleanup attribute in Round 1** (O-14d).
 
-### 2.3 Relations
+### 2.5 Entity creation, composition, destruction (draft §2.4–2.5)
 
-```mple
-relation Likes            -- a relationship (an entity usable as pair first)
-relation Parent @exclusive { }   -- exclusive: one target at a time (O-07 area, Q6)
-```
-
-- `@exclusive` maps to `jecs.Exclusive` (Q6 run: adding a second target removes the previous pair).
-- Deleting a target follows jecs cleanup: default **removes** pairs; `ChildOf`-like defaults may **delete** holders (Q6/Q7 runs: built-in `ChildOf` deletes children when the parent is deleted). Maple relations use the default `Remove` cleanup unless a later round adds a cleanup attribute (needs owner decision, §13).
-
-### 2.4 Resources (O-06)
-
-```mple
-resource GameClock { t: number }
-```
-
-- **Creation:** `Main.resource(GameClock, { t = 0 })` (owner decision O-06 — *not* `Main.add`). Semantics: if absent, `set(GameClock, GameClock, value)` (Q11 pattern); if present, this is a **programming error** in debug (runtime assert) and a no-op in release [designed here].
-- **Read:** `Main.get(GameClock)` (O-06 confirms the draft's `get` unless changed — not changed) → `world:get(GameClock, GameClock)`, returns `nil` if absent; `Main.get(GameClock)` in an expression that needs a value must be after `Main.resource` or guarded (compile warning `MAPLE05xx resource possibly unset` is **not** generated — reading nil is Luau's own behaviour; documented, not diagnosed) [designed here].
-- Resources are stored on the component entity itself (Q11 run) — one id per resource, per world.
-
-### 2.5 Entities
-
-```mple
-entity slime {                    -- named: checked against struct "Slime" (O-01)
-    Health = { hp = 10 },
-    Position = { x = 0, y = 0 },
-    Burning                        -- tag: presence only
+```maple
+entity slime {
+	Position = { x = 2, y = 1, z = 8 }
+	Health = 200
+	Hostile
 }
 
-entity {                          -- anonymous: no struct check (O-01)
-    Health = { hp = 1 }
+entity shopkeeper in Lobby { -- Round 1: only the default world compiles (D020)
+	Position = { x = 0, y = 0, z = 0 }
 }
 
-local e: Slime = entity { Health = { hp = 5 } }   -- explicit annotation: struct check (O-01, decided)
-```
+entity goblin { Health = 100, Position = { x = 0, y = 0, z = 0 } } -- one line ⇒ commas (§1.3)
 
-- **O-01 (owner):** `struct` is *not* written in the entity syntax; the compiler compares **by name**. The match ignores the case of the first letter (`slime` ↔ `Slime`) [supervising reading, adopted]. An anonymous `entity { … }` has no struct check. **Decided (D008):** `local e: Slime = entity { … }` *does* give an explicit check: the annotation must name a declared struct whose fields cover the provided component values (extra known components allowed; missing struct fields allowed only if the component carries its own struct).
-- Methods on an entity value (`e`): `e.set(Comp, v)`, `e.add(Comp)`, `e.get(Comp)`, `e.has(Comp)`, `e.remove(Comp)`, `e.despawn()` — all rewrite to the explicit jecs call on the entity's world (Q10: `set` stores by reference).
-- `e` is a plain number at runtime (Q1) with a branded Luau type (Q13).
-
----
-
-## 3. Components in code: reads, writes, rewrites (O-03, Q2, Q5)
-
-```mple
-on Update() {
-    for e, hp in query Health {          -- query syntax §4
-        hp -= 1                          -- O-03: rewritten to set
-    }
-    for e, pos in query Position {
-        pos.x += 1                       -- table component: in-place (Q2 run: mutates stored value)
-    }
+local bullet: EntityId = entity {
+	Position = { x = 0, y = 2, z = 2 }
 }
+
+Main.despawn(bullet)
+e.despawn()   -- world from scope, else default (O-02)
 ```
 
-Rules:
+- `entity` **spawns immediately** and evaluates to an `EntityId` (a plain number, Q1).
+- Named entities are struct-checked by name (§2.3). Multi-world lists
+  (`entity jack in Lobby, Main { … }`) parse; in Round 1 only the default world compiles —
+  anything else is `MAPLE0509` (D020; syntax reserved per inputs §5).
+- Composition (draft §2.5): `e.set(Comp, v)`, `e.add(Comp)`, `e.remove(Comp)`,
+  `e.get(Comp)` (nil if absent), `e.has(Comp)`, plus world-direct
+  `Main.set(e, Comp, v)` / `Main.add` / `Main.remove`. All rewrite to the entity's world
+  with no overhead (§1.2; Q10 reference semantics).
 
-1. **Loop variable holding a non-table component value** (`Health: number`): any assignment/compound assignment (`hp = …`, `hp -= 1`, `hp += …`) is rewritten to `world:set(e, Health, <expr>)` on the world the binding came from (O-03). The explicit `e.set(Component, value)` form is also supported (O-03).
-2. **Table component** (struct-backed, Q2/Q10: stored by reference): field mutation `pos.x += 1` is kept as in-place mutation — it mutates the stored table (Q2 run).
-3. **`on change` hooks and in-place mutation (Q5):** an in-place field mutation does **NOT** fire jecs's change hook — only an explicit `set` does (Q5 run: `in-place mutation fired change hook: false`). Therefore:
-   - The spec documents plainly: `on change` fires on `set` (including the O-03 rewrite), never on in-place field writes.
-   - A user who needs a change notification after in-place mutation must call `e.set(Comp, value)` (or re-`set` the same table — Q5: `world:set` on an existing component fires `OnChange`).
-   - **Warning** (`MAPLE05xx`, warn level): `on change` handler exists for component C *and* the same file mutates a table component in place — "in-place mutation does not fire `on change`; use `set`" [designed here; detection is syntactic and best-effort, documented as such].
-4. Scalar loop-variable assignment that is **not** rewritten (type unknown at compile time, e.g. a `var` of type `any`): compile error `MAPLE05xx` telling the user to write `e.set(...)` explicitly [designed here].
+## 3. Writing component values (draft §2.6; O-03, Q2, Q5, Q12)
 
----
+```maple
+for e, hp in query { Health } do
+	hp -= 1 -- non-table component ⇒ rewritten to World:set(e, Health, hp - 1)
+end
 
-## 4. Queries
-
-### 4.1 Syntax
-
-```mple
-query Health, Position                  -- simple, inline (a "named query" is bound to a local)
-local q = query Health :with Buff :without Frozen   -- hmm: see grammar; filters after terms
-
-for e, hp, pos in query Health, Position { … }      -- loop form
+for e, pos, vel in query { Position, Velocity } do
+	pos.x += vel.x * dt -- table component ⇒ in-place field write (Q2: stored by reference)
+end
 ```
 
-Maple's own **query body** form (the brace body described in O-04):
+- **Non-table component** values assigned in a loop (`hp = …`, `hp -= 1`) are rewritten to a
+  `set` on the right world (O-03); the explicit `e.set(Health, …)` form is always available.
+  Assigning to a loop binding whose component type cannot be determined is `MAPLE0504`.
+- **Table components** mutate in place — legitimate (Q2). But in-place writes do **not**
+  fire `on change`; only `set` does (Q5). Where detectable (a table-field assignment to a
+  query binding of a component that has an `on change` hook), the compiler warns
+  `MAPLE0510` (D023, warning not error).
+- **Mutation while iterating (Q12, D004):** editing/removing the *current* entity's
+  components inside its own query loop is safe; mutating **another** entity mid-loop is
+  unsafe (no deferral in jecs). Syntactic best-effort warning: `MAPLE0511`. Collect-then-
+  apply (buffer the change, apply after the loop) is the documented pattern.
 
-```mple
-for e in query {
-    Health
-    & Buff                 -- with
-    - Frozen               -- without   (- and ! are aliases)
-    ! Frozen               -- without (alias)
-    ? Mana                 -- optional: value may be absent (§4.3)
-    + Health               -- explicit positive term (alias of a plain term; §13)
-} { … }
-```
+## 4. Queries (draft §4)
 
-### 4.2 Grammar (Maple-specific constructs)
+### 4.1 Declaration and iteration
 
-```ebnf
-QueryExpr   = "query" ( QueryInline | QueryBody ) ;
-QueryInline = TermList ;
-QueryBody   = "{" { QueryTermLine } "}" ;          -- multi-line; see comma rule §5
-TermList    = QueryTerm { "," QueryTerm } ;        -- one line => commas required (O-04)
-
-QueryTerm   = [ Prefix ] Primary ;
-Prefix      = "-" | "!" | "&" | "?" | "+" ;        -- O-04 lexing rule below
-Primary     = ComponentName
-            | StructName
-            | TagName
-            | RelationName                          -- pair term, §6
-            | "pair" "(" RelationName "," Target ")" ;
-
-QueryLoop   = "for" [ EntityVar [ "," Binding { "," Binding } ] ] "in" QueryExpr Block ;
-Binding     = Identifier ;
-```
-
-**Lexing rule for query terms (O-04):** inside a `{ … }` query body there are **no binary operators**. A prefix character immediately followed by a term identifier at any position where a term may start (line start after a newline, or after a `,` on a one-line body) begins a new term; `+ - ! & ?` are *prefix term operators*, never infix. Because a term may start at a line start with a prefix operator, `Position` newline `-Velocity` is **two terms** (O-04's confirmed implication). On a **single-line** body items are separated by `,` (O-04 comma rule); on a multi-line body commas are optional everywhere.
-
-### 4.3 Term semantics (mapped to jecs, Q4)
-
-| Term | jecs mapping | Evidence |
-|---|---|---|
-| `T` (plain) | query term `T` (required) | Q4 |
-| `& T` | `query:with(T)` | Q4 run (filter works) |
-| `- T`, `! T` | `query:without(T)` | Q4 run |
-| `? T` | **not a jecs term** — generated loop omits `T` from the query and binds `world:get(e, T)` (may be `nil`) | Q4 run: jecs has **no** `optional` method |
-| `+ T` | plain required term (explicit positive) | [designed here]; see §13 |
-| `pair(R, X)` / relation terms | `jecs.pair(R, X)`, wildcard via `jecs.w` when `X` is `_` | Q6 run |
-
-Read-only: jecs has **no** read-only query modifier (Q4 run) — read-only is a Maple **compile-time concept only**: a `const`-like binding produced by a query loop may not be assigned (Maple diagnostic), it does not change runtime storage.
-
-**Named queries:** `local q = query Health` stores a query object; `q` may be `:cached()` — **`@cached` attribute**: `local q = query Health @cached { … }` creates `world:query(...):cached()` (Q3: exists, auto-invalidates on archetype create/delete, error only for a query with no positive/with term). Cached queries are re-iterable (Q14).
-
-**Iteration safety (D004, Q12):** mutating/removing/despawning **the current entity** inside its loop is supported (runs: cases 1, 2, 3, 6 safe). Mutating **another** entity's components inside a loop is **unsafe** (run: one entity skipped, one visited twice) — documented, with the collect-then-apply workaround; the compiler does not buffer silently. New entities created during a loop do not join it (Q12 case4).
-
----
-
-## 5. The comma rule (O-04, owner)
-
-For **Maple's own brace bodies only** — entity bodies, query bodies, component/struct/event bodies, `@schedule`, `@world`, hook bodies, observe bodies:
-
-- `{ … }` **on one line** → items **must** be separated by `,`.
-- `{ … }` **spanning several lines** → commas are **optional everywhere**.
-
-Luau's own tables and syntax keep Luau's rules. (Grammar sketches above follow this: `TermList` one-line vs `QueryBody` multi-line.)
-
----
-
-## 6. Relationships in code
-
-```mple
-entity child {
-    Parent = parent,                    -- pair in an entity body (relation field)
+```maple
+query movable {           -- named query
+	Position
+	Velocity
 }
-e.set(Likes, target)                    -- jecs.pair(Likes, target) (Q6)
-for e in query { pair(Likes, _) } { }   -- wildcard target (jecs.w)
-local p = e.get(Parent)                 -- target entity or nil (Q7/Q6: world:target)
+
+local movableQuery = query { Position, Velocity }
+
+for e, pos, vel in query { Position, Velocity } do   -- loop; no .iter()
+	pos.x += vel.x * dt
+end
+
+for e, burn in Lobby query { Burning, !Dead } do     -- world-qualified: Round 1 = default world only (D020)
+	burn.duration -= dt
+	if burn.duration <= 0 then
+		e.remove(Burning)
+	end
+end
 ```
 
-- `@exclusive` relations: `set` with a new target replaces the old pair (Q6 run) — no Maple work needed.
-- Deleting entities/relations follows jecs cleanup (Q6/Q7 runs); Maple documents the defaults (§2.3).
+### 4.2 Term kinds (draft §4.2; O-14a — the draft's markers are authoritative)
 
----
+| kind | symbol | keywords | example |
+|---|---|---|---|
+| required (read+write) | *(none)* | — | `Position` |
+| read-only | `-` | `read`, `const` | `-Velocity` |
+| without | `!` | `without` | `!Dead` |
+| with (filter) | *(none)*, `&` | `with` | `Enemy`, `&Enemy` |
+| optional | `?`, `+` | — | `?Shield`, `+Shield` |
 
-## 7. Systems, phases and `schedule` (O-05, Q15)
-
-### 7.1 Declaring handlers
-
-```mple
-system Ticker {
-    on Update() {                       -- a frame phase (must be declared in @schedule)
-        for e, hp in query Health { hp -= 1 }
-    }
-    on Startup() { … }                  -- built-in startup hook (below)
+```maple
+query combat {
+	Position
+	-Velocity      -- read Velocity / const Velocity
+	!Dead          -- without Dead
+	&Enemy         -- Enemy / with Enemy
+	+Shield        -- optional (v1's `+` = positive alias is wrong; O-14a)
 }
 ```
 
-Handlers may also sit at file top level without a `system` wrapper [designed here]; `system <Name> { … }` is a named grouping that owns enable/disable state (§7.4) and gives the scheduler a stable sort key.
+**Lexing rule inside a query body (O-04 applied to `do … end` style):** there are **no
+binary operators** in a query body. `- ! & ? +` are **prefix** operators of the following
+term only. A new term may start at a line start (after a newline) or after a `,` on a
+one-line body; therefore `Position` newline `-Velocity` is **two terms**, never
+`Position - Velocity`. One-line bodies separate items with `,` (§1.3); multi-line bodies
+separate by line break (commas optional).
 
-**Built-in phase names (the only ones Maple provides — O-05):** `PreStartup`, `Startup`, `PostStartup`, `Ready`. Everything else (e.g. `Update`, `Render`, `Physics`) **must be declared in the `@schedule` file**; `on <Phase>` with an undeclared phase is a **compile error** `MAPLE05xx undeclared phase 'X' (declare it in the @schedule file)` [designed here; golden feature 6 shows the passing case and describes the diagnostic].
+**What jecs does not have (Q4, verified):** no optional term, no read-only modifier —
+`:with`/`:without` only. So read-only is a **compile-time** concept (writes back to that
+binding are `MAPLE0504`-class errors), and optional terms compile to a separate read of
+that component (may be `nil`); the query itself does not filter on them. Change detection
+(`#Position`) and Any-Of (`A | B`) are cut (draft §4.2 note) — they cannot map to jecs
+without overhead.
 
-### 7.2 The `@schedule` file
+### 4.3 Caching (draft §4.3; Q3)
 
-```mple
-@schedule
-{
-    -- startup phases run in this listed order, once, before frames:
-    PreStartup
-    Startup
-    PostStartup
-    Ready
+```maple
+@cached query movable {
+	Position
+	Velocity
+}
 
-    -- one block per RunService event; each block is a "schedule";
-    -- the FIRST block below is the HOME schedule (O-08 buffer rotation):
-    on Heartbeat {
-        Update
-        Physics
-    }
-    on PreRender {
-        Render
-    }
-    on Stepped {
-        Legacy
-    }
+local movableQuery = @cached query { Position, Velocity }
+```
+
+`@cached` (before `query`, both positions) compiles to `:cached()` — exists (Q3),
+auto-invalidates on archetype create/delete, errors only for a query with no positive/with
+term (C3). Cached queries are re-iterable (Q14).
+
+## 5. Relationships in code (draft §5 usage)
+
+```maple
+entity sword {
+	ChildOf(player)
+	DealsDamage(slime) = 25
+}
+
+e.add(Targeting(boss))
+e.remove(Targeting(boss))
+
+for e, target in query { Targeting(_) } do   -- `_` = wildcard target (jecs.w)
+end
+
+for e, pos in query { ChildOf(player), Position } do
+end
+```
+
+- `Relation(target)` in an entity body, `e.add`/`e.remove`, and query terms all build
+  `jecs.pair(Relation, target)` (Q6); `_` maps to `jecs.w`.
+- `Rel(target) = value` stores the relation's value (§2.4).
+- Deleting a target follows jecs defaults (Q6/Q7) — documented, no attribute (O-14d).
+
+## 6. Systems, phases and the `@schedule` file (draft §6; O-05, Q15)
+
+### 6.1 Handlers (draft §6.1) — Luau `on … end`, no braces, no `system` wrapper
+
+```maple
+local function movementSystem(dt: number)
+	for e, pos, vel in query { Position, Velocity } do
+		pos.x += vel.x * dt
+	end
+end
+
+on Update(dt: number)          -- a frame phase: MUST be declared in @schedule
+	movementSystem(dt)
+end
+
+on Input(dt: number)
+end
+
+on PreStartup() end            -- built-in startup hooks (the ONLY built-ins: O-05)
+on Startup() end
+on PostStartup() end
+on Ready() end
+```
+
+- **Phase names have no built-ins** beyond the four startup hooks (O-05). `Input`,
+  `Update`, … in examples are user names and must be declared in `@schedule`;
+  `on <Phase>` for an undeclared phase is `MAPLE0501`.
+- **Order inside one phase is not a feature (O-05):** same phase, same file or across
+  files — the language promises nothing. The implementation still sorts reproducibly
+  (D009: `(file path, line)`) so bugs reproduce; docs say not to rely on it. No read/write
+  conflict check exists (O-05; a future one goes to `BACKLOG.md`).
+
+**Disambiguation of `on` (grammar §17):** after `on`, an identifier from
+`{add, change, remove}` followed by another identifier is a component hook; `construct`/
+`destroy` followed by `Entity` is a lifecycle hook; `enable`/`disable` followed by an
+identifier is a phase-state hook; anything else is a phase handler. So a phase named
+`enable` still works: `on enable(dt)` is a phase handler.
+
+### 6.2 The `@schedule` file (draft §6.2)
+
+Exactly one file per project, no other syntax inside:
+
+```maple
+@schedule -- this file is the schedule file; nothing else may appear in it
+
+schedule Heartbeat {
+	Input
+	PreUpdate
+	Update
+	PostUpdate
+	FixedUpdate { dt = 1/60 }   -- fixed timestep: accumulator, capped catch-up
+	Cleanup
+}
+
+schedule RenderStepped {
+	Camera
+	UI
+}
+
+PreStartup {                    -- startup file order, top-down (file stems, D028)
+	file_name
+	file2_name
 }
 ```
 
-Rules:
+- **Phase declaration:** `schedule <Event> { <phases top-down> }` declares the phases of
+  that RunService event and orders them (**listed order = phase order** — the only order
+  the language promises, O-05). The same phase name may appear under only one event
+  (`MAPLE0506`).
+- **Coverage (O-08, Q15):** every usable RunService event must be nameable — the eight of
+  Q15c: `Heartbeat`, `PostSimulation`, `PreAnimation`, `PreSimulation`, `Stepped`,
+  `PreRender`, `RenderStepped`, `Rollback`. `Misprediction` and `RobloxGuiFocusedChanged`
+  are `MAPLE0507` (connect fails / security, Q15c). **Sides (per handler file, D025):**
+  `PreRender`/`RenderStepped` are client-only — a handler for their phases in an `@server`
+  file is `MAPLE0502`; the rest are both sides; `Rollback` is usable on both **with a
+  warning** that it was never observed firing (O-14c, D006).
+- **Handler arguments** follow the official parameter lists (Q15b): `Heartbeat(dt)`,
+  `Stepped(time, dt)`, etc.; omitting them is fine.
+- **Home schedule:** the **first** `schedule` statement in the file is the home schedule —
+  event buffers rotate at its tick end (O-08, §8.3).
+- **Startup file lists (draft):** `PreStartup { … }` (and `Startup`/`PostStartup`/`Ready`)
+  list file **stems** top-down; the generated bootstrap requires them in that order before
+  running the phase. Duplicate stems in one list are `MAPLE0513` (D028). (v1's
+  index-discovered file list is dropped — `SPEC_REBASE.md` row 6.2.4.)
+- **Runtime enable/disable (draft statements):**
 
-- **Phase declaration:** a bare name line inside `@schedule` declares a startup phase; `on <Event> { <Phase…> }` declares frame phases **for that event** and orders them: within one event, **listed order = phase order** (the order the user asked for; O-05: "A user who needs an order declares another phase and uses the phase order of the `@schedule` file"). The same phase name may appear under only one event; listing a phase under two events is an error [designed here].
-- **Every usable RunService event must be nameable (O-08):** the eight events of Q15c (`Heartbeat`, `PostSimulation`, `PreAnimation`, `PreSimulation`, `Stepped`, `PreRender`, `RenderStepped`, `Rollback`). `Misprediction` and `RobloxGuiFocusedChanged` are **compile errors** (not usable: Q15c — connect fails / security). Side validation: `PreRender`, `RenderStepped` are client-only; `Rollback` allowed on both (caveat D006); the rest both sides.
-- **Handler arguments:** `on Heartbeat(dt)` receives the event's official arguments (Q15b table: `dt: number`; `Stepped` gets `(time, dt)`; etc.). Omitting them is fine.
-- **Order inside one phase is not promised (O-05):** the language does not order handlers of the same phase, in the same file or across files. The implementation still sorts reproducibly — **decided (D009):** by `(system/file path, line)` — so bugs are reproducible; the docs say plainly *not to rely on it*. No read/write conflict check exists (O-05; a future one goes to `BACKLOG.md`).
-
-### 7.3 Startup hooks and file lists (golden feature 7)
-
-- `PreStartup → Startup → PostStartup → Ready` run once, in that order, before any frame schedule.
-- Within a phase, handlers run sorted by `(file path, line)` — the **file list** is the set of files that declare handlers for that phase, discovered by the project index and required explicitly by the generated bootstrap (Mint's pattern: `DECISIONS.md:128` — explicit requires so lazy registries still register).
-- Errors in one handler are warned and do not stop the others (Mint's rule, adapted) [designed here].
-
-### 7.4 Enable/disable and fixed timestep (golden feature 6)
-
-Runtime API (generated `Main` module surface):
-
-```lua
-Main.schedule.enable("Update")      -- phase on/off
-Main.schedule.disable("Update")
-Main.schedule.setFixed(1/60, 5)     -- fixed timestep for a phase: step 1/60s, max 5 catch-up steps per tick
+```maple
+enable Input
+disable Input
 ```
 
-- Fixed timestep: accumulator with a **cap on catch-up steps** (excess time is dropped after the cap and a debug warning is printed) [designed here].
-- Disabled phases: their handlers do not run; their events still tick (buffer rotation happens regardless — O-08 depends on home-schedule ticks).
+  compile to the scheduler's phase switch (generated API underneath; M4 runtime
+  `enable`/`disable`). Disabled phases skip their handlers; the event still ticks (buffer
+  rotation depends on home-schedule ticks, O-08). `FixedUpdate { dt = … }` sets a fixed
+  timestep for that phase: accumulator with a **cap on catch-up steps** — excess time is
+  dropped after the cap with a debug warning (v1 semantics kept, `SPEC_REBASE.md` row
+  6.2.5).
 
-### 7.5 Reproducible-but-unpromised order (O-05, D009)
+## 7. Lifecycle, observability, events and signals (draft §7)
 
-Sort key: `(file path lexicographic, line ascending)` for top-level handlers; systems sort by their own `(path, line)` and their handlers keep declaration order inside. This is an implementation detail, recorded so runs are reproducible; **the spec promises nothing** (O-05).
+### 7.1 Component, entity and phase hooks (draft §7.1)
 
----
+```maple
+on add Health(e, hp)
+	print(e, hp)
+end
 
-## 8. Events, `emit`, and buffers (O-08)
+on remove Health(e)
+end
 
-```mple
-event Damage { amount: number, source: entity }     -- event declaration [designed shape]
+on change Health(e, new)       -- (e, new): jecs delivers no old value (Q5, D021)
+end
 
--- in a handler:
-emit Damage { amount = 10, source = e } to nearby except e
-emit Score { } to all
+on construct Entity(e)         -- scope: D022
+end
+
+on destroy Entity(e)           -- scope: D022
+end
+
+on enable Input()
+end
+
+on disable Input()
+end
 ```
 
-- **Declaration:** `event Name { field: type, … }` (struct-like body, comma rule §5). Event payloads are plain tables (no world ids required; `entity` fields are plain numbers — Q1).
-- **`emit … to … [except …]`:** `to` selects an audience: `all`, `server`, `client`, or a query/entity set [designed here — the draft is absent, so the audience vocabulary is Maple's design; minimal set is `all|server|client` plus an entity list; provisional, §13].
-- **Double buffer with cursors (O-08, owner-accepted):** every event type lives in a double buffer that **rotates at the end of the home schedule** (the **first** `on <Event> { … }` block in the `@schedule` file; no override in Round 1). Every `for ev in events Damage { … }` site keeps its **own cursor**, so each reader sees each event exactly once even if its schedule ticks at another rate. Downside (owner-noted): one cursor variable per reader site in generated code; an event lives **up to two home ticks**.
-- `for ev in events X { … }` reads the buffer through the reader's cursor (Q1: payload fields are plain values/numbers).
+- **Several hooks per component are allowed (O-14f):** they compile to jecs' multi-listener
+  signals (`world:added` / `world:removed` / `world:changed` — Q5; `world:changed` also
+  wires listeners registered after the component already has values, M3 run evidence, C25).
+  v1's "duplicate hook" error is gone (N6 resolved by O-14f).
+- `on change` fires **only on `set`**, never on in-place table writes (Q5, §3).
+- **No `old` parameter (D021):** jecs hooks deliver the new value only (Q5). Signature is
+  `(e, new)`; more parameters are `MAPLE0512`. The draft's own example with `(e, old, new)`
+  is therefore rejected — listed in B2's example checklist; storing old values would tax
+  every `set` (zero-overhead rule).
+- **Lifecycle coverage (O-14e, D022):** `construct` fires for entities created by compiled
+  `entity { … }` statements; `destroy` fires immediately before an explicit
+  `e.despawn()` / `Main.despawn(e)`. Neither fires for hand-written `world:entity()`,
+  cascade deletions (jecs cleanup, `ChildOf` children), nor direct `world:delete`. (v1's
+  `on spawn`/`on despawn` names are dropped per O-14e.)
+- **Phase-state hooks** `on enable/disable <Phase>()` run when the scheduler switches the
+  phase (draft; maps to M4 scheduler callbacks).
+- Hooks run **inside** world mutation: no structural changes (add/remove entity) in a hook
+  body (Q5, `how_to/110`; D004 documents collect-then-apply).
 
-```ebnf
-EmitStmt    = "emit" EventName ObjectBody [ "to" Audience { "," Audience } ] [ "except" AudienceList ] ;
-EventLoop   = "for" Identifier "in" "events" EventName Block ;
-Audience    = "all" | "server" | "client" | QueryExpr | Identifier ;
+### 7.2 `observe` (draft §7.2; Q9)
+
+```maple
+observe enter { Health, Poisoned, !Dead }(e, hp, poison)
+	-- runs once when the entity first matches all terms
+end
+
+observe leave { Health, Poisoned, !Dead }(e)
+	-- runs when any term stops matching
+end
 ```
 
----
+jecs has **no public multi-term observer** (Q9: `world.observer` nil, archetype events
+internal to `:cached()`). Maple's runtime builds it: per-component `added`/`removed`
+signals + a membership set seeded with entities that already match; transitions fire
+enter/leave; deletion clears membership (Q9 conclusion, M4 prototype `maple/runtime/
+observer.luau`). Hooks run inside world operations → observe bodies must not make
+structural changes directly (defer, Q5).
 
-## 9. Hooks, `observe`, and lifecycle (Q5, Q9)
+### 7.3 Events and buffers (draft §7.3; O-08, O-14b)
 
-### 9.1 Component hooks
+```maple
+event DamageDealt {
+	attacker: EntityId,
+	target: EntityId,
+	amount: number,
+}
 
-```mple
-component Health { hp: number }
+emit DamageDealt { attacker = a, target = b, amount = 25 }   -- default world, no audience
+Lobby.emit(DamageDealt { attacker = a, target = b, amount = 25 }) -- Round 1: default world only (D020)
 
-on add Health(e, v) { … }            -- after the component is set on e
-on change Health(e, v) { … }         -- only on explicit set (Q5, §3)
-on remove Health(e) { … }            -- before removal; delete flag exposed as third arg in generated code
+on Update(dt: number)
+	for ev in events DamageDealt do
+		-- ev.attacker, ev.target, ev.amount (plain values, Q1)
+	end
+end
 ```
 
-- Maps to `world:added(Comp, fn)` / `world:removed(Comp, fn)` / `world:changed(Comp, fn)` (Q5/Q9 run — `world:changed` is the multi-listener signal API and also wires listeners registered after the component already has values; a raw `world:set(Comp, jecs.OnChange, fn)` only wires when registered before the component record exists (M3 run evidence; spike beats the first draft of this line). **If a second `on add Health` appears, compile error** `MAPLE05xx duplicate hook` [designed here]; use `observe` for multi-subscriber needs).
-- Signature: `(e, value)` for add/change; `(e)` for remove, with `delete: boolean?` available as a third parameter [designed here, matches Q5].
-- Hooks must not perform structural changes (Q5: jecs warns/guards; `how_to/110_hooks` — use deferred work). Maple documents this and generates a debug-mode warning when a hook body contains `set/add/remove/despawn` on another entity? **No** — too clever for Round 1: documented only [designed here].
+- Payloads are plain tables; `EntityId` fields are plain numbers (Q1). One-line bodies
+  follow §1.3.
+- **Buffers (O-08):** every event type lives in a double buffer that rotates at the end of
+  the **home schedule** (§6.2); every `for ev in events X` site keeps its **own cursor**, so
+  each reader sees each event exactly once even when schedules tick at different rates.
+  Cost (owner-noted): one cursor variable per reader site; an event lives up to two home
+  ticks.
+- **`emit … to/except` exists only on `@remote` events (O-14b):** plain events have no
+  audience (v1's `to all|server|client` on plain events is dropped, `SPEC_REBASE.md` row
+  7.3.2).
 
-### 9.2 Entity lifecycle hooks
+### 7.4 Signals (draft §7.4; D024)
 
-```mple
-on spawn(e) { … }        -- when an entity value is produced by `entity { }` forms in this scope? 
-on despawn(e) { … }      -- before jecs delete
+`signal` declarations provide immediate callbacks, **borrowed from Mint** (its
+`runtime/Signal.luau` + vendored SignalPlus, I-06): `signal Name(params)` at top level;
+`Name:Fire(...)` / `Name:Connect(fn)`. Round 0b specifies the surface only; the keyword is
+implemented in Round 1 by copying Mint's proven module — decision D024 (alternative: drop
+the keyword and use only `on change`/`observe`).
+
+## 8. Roblox integration (draft §8.1–8.3)
+
+### 8.1 `@linked` (draft §8.1)
+
+```maple
+@linked component Rig: Model
+@linked component Part: BasePart
 ```
 
-**[designed here]** Minimal Round 1 semantics: `on despawn(e)` runs before `e.despawn()` / generated delete, for entities of declared structs; `on spawn(e)` runs after an `entity { … }` construction *in the same file's constructors* — global "any entity spawns" hooks need the multi-term observer (Q9) and are **not** promised in Round 1 (they belong to `observe`, below) [designed here; listed in §13].
+The attribute binds an entity component to a Roblox `Instance` of the given class, both
+directions: despawning the entity calls `:Destroy()` on the Instance; destroying the
+Instance despawns the entity. (v1's `@linked Part on p.Base` field-path form is dropped —
+`SPEC_REBASE.md` row 8.1.1.)
 
-### 9.3 `observe enter/leave` (multi-term observer, Q9)
+### 8.2 `@collection` (draft §8.2; O-07, D010)
 
-```mple
-observe {
-    Health, Position        -- entering: has both; leaving: loses either
-} {
-    on enter(e, hp, pos) { … }
-    on leave(e) { … }
+```maple
+@collection tag KillBrick             -- Roblox tag name = "KillBrick"
+@collection("EnemyNPC") tag Enemy     -- explicit Roblox tag name
+```
+
+Wired at `Startup` via `GetInstanceAddedSignal` / `GetInstanceRemovedSignal`. When an
+Instance gains the tag: **look up first whether an entity already exists for that Instance;
+create only if not** (O-07). The Instance is stored in the built-in component
+**`InstanceRef`** (D010 — `Instance` would collide with the Roblox type and the
+component-name-is-type-name rule; `Ref` too generic). Tag removal despawns the bound
+entity (Round 1 policy, golden `05-collection`/`06-instance`). Real Roblox behaviour is
+verified only against a hand-made fake service (C21, owner check).
+
+### 8.3 Services (draft §8.3)
+
+```maple
+service Players ReplicatedStorage     -- draft's whitespace form (D027)
+
+service {
+	Players,
+	ReplicatedStorage,
 }
 ```
 
-- jecs has **no public multi-term observer** (Q9 run: `world.observer` nil; archetype hooks are internal-only and error if poked).
-- **Implementation basis (Q9 conclusion, prototype in M4):** per-component `added`/`removed` signals + a membership set for the observer's query, seeded at creation, transitions fire enter/leave; entity deletion clears membership via `removed(…, delete=true)`. Hook callbacks run inside world operations → observer reactions must not make structural changes directly (defer, Q5/`how_to/110`).
-- `observe` bodies use the brace comma rule (§5).
+Mint-style service statements (LANGUAGE.md:7 — Mint also accepts comma-separated
+single-line lists; Maple accepts whitespace **and** commas, D027). Services are reached
+through a `Services` seam like Mint's (audit §3) so Lune tests inject fakes. Packages:
+plain Luau via Wally only (O-09).
 
----
+## 9. Replication and remotes (draft §8.4–8.5; O-10, O-15) — design only
 
-## 10. Services, `@collection` / `@linked` (O-07), and instances
+Full design in **`docs/maple/REPLICATION_DESIGN.md`** (fixed per O-15 in B4). Spec-level
+rules:
 
-```mple
-@collection tag X on Workspace     -- every Instance with CollectionService tag "X"
-@linked Part on p.Base             -- bind an Instance reachable from an entity field [designed shape]
+```maple
+@replicated component SecretRole: string                                            -- default: nobody sees it
+@replicated(all) component Health: number
+@replicated(all, unreliable) component Position { x: number, y: number, z: number }
+@replicated(owner) component Inventory { items: { string } }
+
+net.allow(e, player)
+net.allow(e, { player1, player2 })
+net.allow(e, SecretRole, { player1, player2 })
+net.deny(e, player)
+
+@remote(client -> server) event AttackRequest { target: EntityId }
+@remote(server -> client) event PlayVfx { pos: Vector3, kind: string }
+
+emit PlayVfx { pos = p, kind = "hit" }                        -- remote, all players
+emit PlayVfx { pos = p, kind = "hit" } to player              -- one player
+emit PlayVfx { pos = p, kind = "hit" } to { player1, player2 }
+emit PlayVfx { pos = p, kind = "hit" } except attacker
 ```
 
-- **O-07 (owner):** when an Instance gains the tag, look up whether an entity already exists for that Instance; create one **only if not**. The Instance is stored in a **built-in Maple component**.
-- **Built-in component name: `InstanceRef`** (D010): proposed per O-07's instruction after checking collisions — `Instance` would collide with the Roblox global and with "component name = type name"; `Ref` is too generic (supervising recommendation adopted); `InstanceRef` collides with nothing in Roblox globals, jecs exports (B1/Q-list) or the type rule.
-- The instance is a `RobloxGlobalScriptInstance`-typed value in Luau (unverified naming: the Luau type of an Instance is `Instance`; exact type narrowing is luau-lsp's job) — **unverified** beyond: `InstanceRef` holds the Instance by reference (Q10-style reference semantics at the Maple level).
-- **Lookup-or-create** against a **fake CollectionService** in Lune tests (M3 feature 12 — hand-made fixture, labelled); real Roblox behaviour is an owner check, not verified here.
-- Services are reached through a service seam like Mint's `Services` (audit §3): generated code calls `Services.get("RunService")` etc., tests inject fakes (M3 feature 6 uses a fake RunService).
+- **Fail-closed default (O-15):** `@replicated` with no level sends to **nobody** until
+  `net.allow` — per entity, optionally per component. On allow, the runtime sends an
+  initial snapshot; on deny it sends despawn/hide so no ghosts remain. The Round 0
+  project-file `net { allow, deny }` config is **dropped** (O-15).
+- **`@remote` direction decides who may emit**; `to`/`except` audiences are Player-valued
+  and exist **only** here (O-14b). Transport is not chosen (inputs §5): the interface in
+  REPLICATION_DESIGN.md stays transport-agnostic.
+- **Client-sent `EntityId` is never trusted (O-10):** generated receive code runs before
+  user code and checks existence with generation-aware `contains` (Q7 — never `exists`);
+  later phases add sender-visibility, using the checklist adapted from Mint's
+  `docs/MINT/docs/REPLICATION.md` §8 (kept in REPLICATION_DESIGN.md).
 
-```ebnf
-CollectionAttr = "@collection" "tag" Identifier [ "on" ServicePath ] ;
-LinkedAttr     = "@linked" Identifier [ "on" PathExpr ] ;
-```
+## 10. Codegen surface (what the compiler emits)
 
----
+- **Per source file:** a module holding its handlers; `on <Phase>` handlers are functions
+  registered with the scheduler; `emit` writes into the double buffer; query loops compile
+  to `world:query` loops with §4's rewrites; hooks compile to `world:added/removed/changed`.
+- **Registry:** one generated file (merged `@world` + components + tags, §2.1) created
+  before any world (Q8 order rule).
+- **Entry points per side:** a generated bootstrap that (a) requires the registry, (b)
+  requires the startup file lists of `PreStartup → Startup → PostStartup → Ready` in
+  declared order (§6.2), (c) runs those phases once, (d) connects **one handler per usable
+  RunService event** named in `@schedule` (one connection per event — Mint scheduler shape,
+  Q15a), (e) installs event-buffer rotation at the home schedule's tick.
+- **Line correspondence:** §1.4 (O-12) — the method and its limits are documented with
+  Mint evidence in `CODEGEN_NOTES.md`.
 
-## 11. Codegen surface (what the compiler emits)
+## 11. Multi-world (deferred; draft §3, inputs §5)
 
-Readable Luau, using `vendor/jecs` and `maple/runtime`:
+**Status: deferred.** Round 1 runs a single default world. The syntax is kept free for
+later rounds (inputs §5): `in <World>`, world-qualified queries/calls, `Lobby.emit(…)`.
+Design notes carried forward from the draft: static world membership decided at creation;
+an ID mapper only for entities in several worlds (single-world entities pay nothing);
+cross-world calls go through the destination world. **Round-1 rule (D020):** only the
+default world name compiles (`MAPLE0509` for anything else). Moving an entity between
+worlds at runtime stays open (inputs §5).
 
-- **Registry:** one generated module listing every component/tag/relation/resource **in declaration order** (Q8), creating ids once per world (default world in Round 1), with names attached (`jecs.meta(…, jecs.Name, …)` for debug).
-- **Entry points per side:** per side, a generated bootstrap that (a) requires the registry, (b) requires the file list of each startup phase in `(path, line)` order (§7.3), (c) runs `PreStartup → Startup → PostStartup → Ready`, (d) connects one handler per usable RunService event named in `@schedule` (one connection per event — the Mint scheduler shape, audit §3), (e) installs event-buffer rotation at the home schedule's tick.
-- **Per source file:** a module holding its handlers; `on <Phase>` handlers are functions registered with the scheduler; `emit` writes into the double buffer; query loops compile to `world:query` loops with the rewrites of §3.
-- Readability criteria (for `CODEGEN_NOTES.md`, M3): one construct → one obvious Luau construct; no clever aliasing; every rewrite (O-03, optional terms, buffers) is explainable in one sentence; line correspondence to `.mple` kept where cheap.
+## 12. Claims table (jecs / Roblox / Luau / Mint statements)
 
----
-
-## 12. Multi-world (deferred) — what the syntax keeps free
-
-- `in <World>` is accepted by the grammar wherever `[in]` is marked (world files, `entity … in W`, handlers) and currently **ignored** with no effect (design-only, per inputs §5).
-- The default-world fallback (O-02) means future `in` support is purely additive: expressions without `in` keep meaning the default world forever.
-- What the design needs later (not this round): id mapping across worlds (the reason it was deferred — conflicts with zero-overhead/readable output), per-world registries (Q8 says ids are per world and must be registered in the same order — a per-world registry file), cross-world `emit` (currently `to server|client` assumes one world per VM).
-- Nothing in this spec's generated layout hard-codes a single world beyond "Round 1 default world": the registry module is parameterised by world instance at load time (the generated code takes `world` as an argument) so multi-world does not require a format change later [designed here].
-
----
-
-## 13. Needs owner decision (build on the recommendation; do not block)
-
-| # | Question | Options | Recommendation | Downside |
-|---|---|---|---|---|
-| N1 | `+` prefix in query bodies: meaning? (draft absent; O-04 lists it as a prefix) | (a) explicit positive term (alias), (b) "changed since last tick" filter, (c) drop it from the grammar | **(a)** alias of a plain term | if the draft meant (b), later change breaks source |
-| N2 | `emit … to/except` audience vocabulary | (a) `all\|server\|client` + entity list, (b) query audiences only, (c) Mint-style remotes only | **(a)** minimal | may grow; syntax is provisional |
-| N3 | `Rollback` as a schedule target | (a) include with caveat (D006), (b) gate it like Mint | **(a)** | handlers may never fire |
-| N4 | Relation cleanup attribute (`@onDelete delete\|remove`) | (a) defer entirely (defaults only), (b) add attribute in Round 1 | **(a)** defer | users of `Delete` cleanup must wait |
-| N5 | `on spawn` global vs per-constructor (§9.2) | (a) constructor-local only in Round 1, (b) build on observer now | **(a)** | less power until M4 observer lands |
-| N6 | Duplicate component hooks (jecs allows one) | (a) compile error, (b) generate signal-style fan-out via `world:added` | **(a)** error (Q5: one hook) | users must switch to `observe`/signals |
-
----
-
-## 14. Claims table (jecs / Roblox / Luau statements)
-
-The draft file is absent (provenance note), so this table covers **every external claim this spec relies on**, drawn from `ROUND0_PLAN.md`, `ROUND0_INPUTS.md` and the spec text above. Tags: `verified (id)` = spike run/source evidence in `ROUND0_SPIKE.md`; `contradicted (id)` = spike disproved it; `unverified` = nobody has checked.
+Tags: `verified (id)` = spike run or source line in `ROUND0_SPIKE.md`; `contradicted (id)` =
+spike disproved it; `unverified` = nobody has checked.
 
 | # | Claim | Tag |
 |---|---|---|
@@ -454,7 +633,7 @@ The draft file is absent (provenance note), so this table covers **every externa
 | C2 | Query iteration yields stored references for tables; scalars are values | **verified (Q2)** |
 | C3 | `Query:cached()` exists; auto-invalidates via archetype observers; errors only with no positive/with term | **verified (Q3)** |
 | C4 | Query modifiers are `with`/`without` only; no optional, no read-only | **verified (Q4)** |
-| C5 | Hooks: `OnAdd/OnChange/OnRemove` one per component; signals `added/changed/removed` multi-listener; in-place mutation fires nothing | **verified (Q5)** |
+| C5 | Hooks: raw `OnAdd/OnChange/OnRemove` one per component; signals `added/changed/removed` multi-listener; in-place mutation fires nothing | **verified (Q5)** |
 | C6 | `pair`, wildcard `w`, `Exclusive`, `OnDelete/OnDeleteTarget`, `ChildOf` deletes children by default | **verified (Q6, Q7)** |
 | C7 | Ids recycle with generations; `contains` is generation-aware, `exists` is not; stale `set` can alias the recycled entity | **verified (Q7)** |
 | C8 | Component ids: first 256, creation order decides ids; same order ⇒ same ids across worlds | **verified (Q8)** |
@@ -468,48 +647,146 @@ The draft file is absent (provenance note), so this table covers **every externa
 | C16 | `Misprediction` cannot be connected from game code; `RobloxGuiFocusedChanged` is RobloxScriptSecurity; `Rollback` connects both sides, never observed firing | **verified (Q15c, Mint S03 Studio 0.745)** |
 | C17 | `RenderStepped`/`Stepped` superseded (usable) by `PreRender`/`PreSimulation` | **verified (Q15b migration notes)** |
 | C18 | Mint exposes 7 RunService events + side diagnostics; one connection per event; rank-then-name ordering | **verified (Q15a, file:line)** |
-| C19 | jecs docs claim "ids must be registered in the same order in every world" (inputs §7) | **verified in effect (Q8 run)** — order determines ids; "must" is a correctness requirement of sharing ids, confirmed by the id-reuse runs |
-| C20 | Wally package `ukendio/jecs` = 1.0.15, MIT (license conflict in inputs §7 resolved in favour of the vendored `LICENSE` file) | **verified (B1)** |
-| C21 | CollectionService tag lookup-or-create semantics on real Roblox | **unverified** (fake service only in M3; owner check) |
-| C22 | Studio behaves like the Lune fake RunService for scheduling | **unverified** (owner; no Studio check needed this round) |
-| C23 | Luau `type function` syntax is accepted by Roblox Studio's analyzer | **unverified** (only luau-lsp 1.70.1+V2 verified, Q13) |
-| C24 | `task.defer` availability/semantics used in hook guidance (how_to/110) | **unverified** here (quoted from vendored how-to, not run) |
+| C19 | jecs docs claim "ids must be registered in the same order in every world" (inputs §7) | **verified in effect (Q8 run)** |
+| C20 | Wally package `ukendio/jecs` = 1.0.15, MIT (inputs §7 licence conflict resolved by the vendored `LICENSE`) | **verified (B1)** |
+| C21 | CollectionService tag lookup-or-create semantics on real Roblox | **unverified** (fake service only; owner check R0-08) |
+| C22 | Studio behaves like the Lune fake RunService for scheduling | **unverified** (owner; no Studio check this round) |
+| C23 | Luau `type function` syntax is accepted by Roblox Studio's analyzer | **unverified** (only luau-lsp 1.70.1+V2, Q13) |
+| C24 | `task.defer` availability/semantics used in hook guidance (`how_to/110`) | **unverified** here (quoted, not run) |
+| C25 | `world:changed(Comp, fn)` wires listeners registered after the component has values; raw `world:set(Comp, jecs.OnChange, fn)` does not (fires only if registered before the component record exists) | **verified (M3 run, `_dbg_onchange`, recorded in D021-era SPEC §7.1 evidence)** |
+| C26 | Mint side markers sit above `className`; `defaultSide = shared\|none` in `mint.config`; side diagnostics are `MINT0901`–`MINT0905` | **verified (source: `docs/MINT/docs/LANGUAGE.md:9-45`, `ERRORS.md:645-694`)** |
 
-Contradictions found by the spike: none against this spec's own statements (the draft that might have contradicted is absent); the spike **did** contradict one first-pass reading — `world:exists` looked like the existence API but is generation-blind (Q7), which is why this spec mandates `contains`.
+Contradictions found: the spike contradicted one first-pass reading — `world:exists` looked
+like the existence API but is generation-blind (Q7), hence `contains` is mandated. Against
+the draft: none contradicted; the draft's `on change (e, old, new)` example cannot be
+honoured (Q5, D021 — listed in B2's example checklist).
 
----
-
-## 15. Diagnostics used in this spec (codes provisional until M5's rename)
+## 13. Diagnostics (renumbered for the re-based constructs; `MAPLE####` per O-13)
 
 | Code | Meaning | Level |
 |---|---|---|
 | `MAPLE0501` | undeclared phase in `on <Phase>` | error |
-| `MAPLE0502` | event not usable / not available on this file's side | error |
-| `MAPLE0503` | struct mismatch on named/annotated entity (O-01) | error |
-| `MAPLE0504` | assignment to a loop binding whose component type is unknown — write `e.set(...)` | error |
-| `MAPLE0505` | duplicate component hook (jecs allows one) | error |
+| `MAPLE0502` | event not usable / not available on this handler file's side | error |
+| `MAPLE0503` | struct mismatch on named/annotated entity (O-01, D008) | error |
+| `MAPLE0504` | assignment to a loop binding whose component type is unknown (or read-only term written back) — write `e.set(...)` | error |
+| `MAPLE0505` | side marker misplaced or duplicated (D025) | error |
 | `MAPLE0506` | phase declared under two events / redeclared | error |
-| `MAPLE0507` | `Misprediction`/`RobloxGuiFocusedChanged` named in `@schedule` | error |
-| `MAPLE0510` | in-place table mutation while an `on change` handler exists for that component | warn |
-| `MAPLE0511` | mutation of a non-current entity inside a query loop (syntactic best effort) | warn |
+| `MAPLE0507` | `Misprediction` / `RobloxGuiFocusedChanged` named in `schedule` | error |
+| `MAPLE0508` | side marker on the `@world` or `@schedule` file (D025) | error |
+| `MAPLE0509` | non-default world named — multi-world deferred (D020) | error |
+| `MAPLE0510` | in-place table mutation while an `on change` hook exists for that component (D023) | warn |
+| `MAPLE0511` | mutation of a non-current entity inside a query loop (syntactic best effort; Q12) | warn |
+| `MAPLE0512` | `on change` handler must be `(e, new)` (D021) | error |
+| `MAPLE0513` | duplicate file stem in a startup file list (D028) | error |
+| `MAPLE0514` | `@replicated` / `@remote` / `@collection` / `@linked` applied to a non-component target | error |
+| `MAPLE0515` | `Rollback` scheduled — never observed firing (D006) | warn |
 
-(Exact numbering is confirmed in Round 1 against Mint's catalog patterns; M5 owns the prefix.)
+(Renumbering vs v1: `MAPLE0505` changed meaning — duplicate hook removed per O-14f;
+new codes 0508–0515 cover the re-based constructs. Final numbering is confirmed in
+Round 1 against Mint's catalog patterns; the `MAPLE` prefix is O-13-fixed.)
 
----
+## 14. Needs owner decision (genuine forks only; v1's N1–N6 are all resolved)
 
-## 16. Acceptance checklist for M2
+v1's N1 (`+` meaning) → O-14a (optional); N2 (audience vocabulary) → O-14b (`to/except`
+on `@remote` only); N3 (`Rollback`) → O-14c (usable + warning); N4 (relation cleanup) →
+O-14d (defaults); N5 (`on spawn` scope) → O-14e (`construct`/`destroy`, D022); N6
+(duplicate hooks) → O-14f (allowed). What genuinely remains:
 
-- [x] O-01 … O-11 each has a visible status: O-01 §2.5 + D008; O-02 §1.3; O-03 §3; O-04 §4.2/§5; O-05 §7; O-06 §2.4; O-07 §10 + D010; O-08 §7.2/§8; O-09 §0/§10; O-10 §17; O-11 §0.
-- [x] Every jecs/Roblox/Luau claim is tagged (§14).
-- [x] `git diff` of `SPEC_DRAFT_v1.md` is empty — vacuous; file absent (provenance note).
-- [x] Grammar sketch covers every construct class the plan lists: file kinds §1.1, declarations §2, attributes §1.2/§4/§6/§10, brace bodies §5, entity bodies §2.5, query bodies/terms §4.2, relationships §6, hooks §9.1, observe §9.3, events §8, `emit to/except` §8, services §10. **Examples that cannot be covered:** none can be checked against the draft's examples because the draft file does not exist; every example *in this spec* parses under §4.2/§5 rules.
+| # | Question | Options | Recommendation | Downside |
+|---|---|---|---|---|
+| N7 | Transport backend for `@remote`/`@replicated` (inputs §5, still open) | (a) Roblox native RemoteEvent first, (b) Blink, (c) ByteNetMax, (d) custom buffer | **(a)** ship the native backend first; the interface (REPLICATION_DESIGN §2) keeps (b)–(d) possible | later switch = new runtime, not new syntax |
+| N8 | Which Mint lints to keep/adapt/drop (inputs §5) | (a) run Mint's full lint set with renames, (b) start from the diagnostics this spec needs only, (c) owner picks | **(b)** Round 1 implements the `MAPLE05xx` set above; the rest follow from Mint's catalog when the rename runs | some Mint lints arrive late |
+| N9 | `signal` keyword timing (D024) | (a) implement in Round 1 with Mint's module, (b) defer until a consumer exists (BACKLOG) | **(a)** — the draft keeps it, the module exists and is proven | (b) keeps `vendor/signalplus` unused (I-06: may then be dropped) |
 
----
+## 15. Owner-decision status (O-01..O-17, visible)
 
-## 17. Replication (design-only this round; O-10)
+| id | subject | status in this spec |
+|---|---|---|
+| O-01 | struct by name, first-letter case-insensitive; annotation check | **applied** §2.3 (+D008) |
+| O-02 | default world always the fallback | **applied** §1.2 |
+| O-03 | `hp -= 1` ⇒ `set`; explicit `e.set` also | **applied** §3 |
+| O-04 | comma rule for Maple braces; query prefix rule | **applied** §1.3, §4.2 |
+| O-05 | no built-in phase names; no promised order in a phase | **applied** §6.1, §6.2 (+D009) |
+| O-06 | `Main.resource` / `Main.get` | **applied** §2.2 (+D019) |
+| O-07 | `@collection` lookup-or-create; built-in Instance component | **applied** §8.2 (+D010) |
+| O-08 | event double buffer + cursors; `schedule` covers all usable events | **applied** §6.2, §7.3 |
+| O-09 | plain Luau packages only | **applied** §0, §8.3 |
+| O-10 | client-sent `EntityId` never trusted | **applied** §9 |
+| O-11 | `.mple` extension | **applied** §0 |
+| O-12 | line correspondence like Mint; declarations exempt, no shift | **applied** §1.4, §10 (method → CODEGEN_NOTES) |
+| O-13 | rename names confirmed (`MAPLE####` etc.) | **applied** §13 header |
+| O-14a–f | draft query markers; `to/except` remote-only; Rollback warn; no cleanup attr; construct/destroy hooks; multi-hooks | **applied** §4.2, §7.3, §6.2, §2.4, §7.1 (+D021/D022) |
+| O-15 | replication: levels, runtime `net.allow/deny`, fail-closed, snapshot/cleanup | **applied** §9 (+REPLICATION_DESIGN B4) |
+| O-16 | side markers Mint-style, default shared | **applied** §1.1 (+D025) |
+| O-17 | jecs-dependent details decided by run, logged | **applied** throughout (D019–D028) |
 
-Full design in `docs/maple/REPLICATION_DESIGN.md` (M4). Spec-level rules:
+## 16. Grammar sketch (EBNF-ish; covers every draft example)
 
-- `@remote(client -> server)` events: a client-sent `EntityId` is **never trusted** (O-10). Generated receive code validates, before user code runs: (1) the id **exists** — using generation-aware existence (Q7: `contains`, never `exists`), (2) later: the sender is allowed to see it (checklist adapted from Mint's `docs/MINT/docs/REPLICATION.md`).
-- `@replicated` filtering, `net.allow`/`net.deny`, initial snapshots and cleanup: transport-agnostic interface, no transport chosen this round (inputs §5 open item).
-- Validation depends on jecs facts C1 (ids are numbers), C7 (generations), C10 (reference storage) — all verified.
+```ebnf
+File          = [ SideMarker ] FileBody ;
+SideMarker    = "@server" | "@client" | "@shared" ;          (* first non-comment line; D025 *)
+FileBody      = WorldFile | ScheduleFile | CodeFile ;
+WorldFile     = "@world" { WorldDecl } ;                     (* nothing else allowed *)
+WorldDecl     = "world" Ident [ "{" "default" "=" "true" "}" | "{" "default" "=" "true" "," "}" ] ;
+ScheduleFile  = "@schedule" { ScheduleStmt } ;               (* nothing else allowed *)
+ScheduleStmt  = "schedule" Ident "{" { PhaseName | FixedPhase } "}"
+              | StartupPhase Ident "{" { FileStem } "}"
+              | "enable" Ident | "disable" Ident ;
+FixedPhase    = Ident "{" "dt" "=" Number "}" ;
+StartupPhase  = "PreStartup" | "Startup" | "PostStartup" | "Ready" ;
+
+(* ordinary code files *)
+CodeFile      = { Decl | Stmt } ;
+Decl          = ComponentDecl | TagDecl | ResourceDecl | StructDecl | RelationDecl
+              | EventDecl | SignalDecl | QueryDecl | ServiceStmt | Attribute Decl ;
+ComponentDecl = "component" Ident ( ObjectBody | ":" TypeName ) ;
+TagDecl       = "tag" Ident ;
+ResourceDecl  = "resource" Ident ( ObjectBody | ":" TypeName ) ;
+StructDecl    = "struct" Ident ObjectBody ;                  (* bare component/tag names *)
+RelationDecl  = [ "@exclusive" ] "relation" Ident [ ":" TypeName ] ;
+EventDecl     = [ "@remote" "(" Direction ")" ] "event" Ident ObjectBody ;
+Direction     = Ident "->" Ident ;                           (* client -> server | server -> client *)
+SignalDecl    = "signal" Ident "(" [ Params ] ")" ;
+QueryDecl     = [ "@cached" ] "query" Ident QueryBody ;
+ServiceStmt   = "service" ( Ident { [ "," ] Ident } | ObjectBody ) ;   (* D027 *)
+
+(* statements include Luau's, plus: *)
+Stmt          = EntityStmt | EmitStmt | OnStmt | ObserveStmt | EnableStmt | ... ;
+EntityStmt    = "entity" [ Ident ] [ "in" WorldList ] ObjectBody ;
+WorldList     = Ident { "," Ident } ;
+EmitStmt      = "emit" Ident ObjectBody [ "to" AudienceList ] [ "except" AudienceList ] ;
+AudienceList  = Expr { "," Expr } ;                          (* Player or { Players }; @remote only, O-14b *)
+OnStmt        = "on" HookHead "(" [ Params ] ")" Block "end" ;
+HookHead      = ("add"|"change"|"remove") Ident             (* component hook: ident + ident *)
+              | ("construct"|"destroy") "Entity"            (* lifecycle *)
+              | ("enable"|"disable") Ident                  (* phase state *)
+              | Ident ;                                     (* phase handler *)
+ObserveStmt   = "observe" ("enter"|"leave") QueryBody "(" [ Params ] ")" Block "end" ;
+EnableStmt    = ("enable"|"disable") Ident ;                (* also valid in @schedule *)
+
+(* queries *)
+QueryExpr     = [ Ident ] "query" [ Ident ] QueryBody       (* `Lobby query {…}` | `query name {…}` | `query {…}` *)
+              | "@cached" [ Ident ] "query" [ Ident ] QueryBody ;
+QueryBody     = "{" { [ "," ] Term } "}" ;                  (* §1.3 comma rule *)
+Term          = [ Prefix ] Ident ;                          (* Prefix = "-" | "!" | "&" | "?" | "+" *)
+(* lexing rule (§4.2): inside QueryBody there are NO binary operators; Prefix binds only the
+   following term; a term may start at a line start; one-line bodies separate with ",". *)
+
+ObjectBody    = "{" { [ "," ] BodyItem } "}" ;              (* §1.3 comma rule *)
+BodyItem      = Ident "=" Expr | Ident | RelationCall | RelationAssign ;
+RelationCall  = Ident "(" Expr ")" ;
+RelationAssign= Ident "(" Expr ")" "=" Expr ;
+```
+
+**Example-coverage check (B2 acceptance):**
+
+- All draft examples parse under this grammar **except one semantic class**:
+  - `on change Health(e, old, new)` — parses, but **rejected by `MAPLE0512`** (D021: jecs
+    delivers no old value, Q5; the draft itself flags this line as the agent's choice).
+  - `entity shopkeeper in Lobby { … }`, `entity jack in Lobby, Main { … }`,
+    `local npc = entity in Lobby { … }`, the whole §3 cross-world example, and
+    `Lobby.emit(...)` — parse; Round 1 rejects non-default worlds with `MAPLE0509`
+    (D020; deferred multi-world, inputs §5).
+- Every other draft example (§2.1–§2.6, §4.1–§4.3, §5, §6.1–§6.2, §7.1–§7.3, §8.1–§8.5)
+  parses as written, including `service Players ReplicatedStorage` (D027) and all
+  one-line/multi-line comma-rule cases (§2.4 goblin/barrel/apple).

@@ -134,3 +134,91 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Affects:** CI record in PROGRESS closeout §6.
 - **Unknown:** whether the 600 ms window is marginally flaky on Windows runners in general (Mint's own test; read-only for us).
 - **Addendum (2026-12-09, later runs):** the same test failed again on run 48435625849 (head `be01614`) and passed on run 48424311710 (head `3520c0a`) — intermittent, roughly 2 failures in 3 window attempts. The `gh run rerun` API refused attempt-2 reruns ("workflow file may be broken" — spurious; the workflow runs fine). Standing handling: every affected run is reported per job with this entry; no test or workflow edits (read-only Mint; editing a test to pass is forbidden).
+
+## D018 — SPEC re-based on the real draft (2026-12-10, B2)
+
+- **What:** `docs/maple/SPEC.md` is rewritten on `SPEC_DRAFT_v2.md` (the owner's syntax source, F-02). The Round 0 reconstruction (v1) is superseded and survives only in git history; `SPEC_REBASE.md` records every construct's v1 treatment and resolution.
+- **Why:** F-01 — the draft was absent during Round 0, so v1 was built from plan+inputs alone and diverged on block style, struct meaning, query markers, schedule form, hooks, audiences, `@linked`/`@collection` shapes (ROUND0B_PLAN §1).
+- **Alternatives:** keep v1 (rejected: O-14 says v1's `[designed here]` constructs are not accepted as written); merge v1 and draft line by line without a table (rejected: no audit trail — hence SPEC_REBASE.md first, per plan B1).
+- **How to overrule:** amend the draft (owner-only, → v3 with changelog) and re-run the rebase rows that cite it.
+- **Affects:** SPEC.md (full rewrite), SPEC_REBASE.md, all golden inputs (B3), diagnostics numbering.
+
+## D019 — `Main.resource` on an already-existing resource (2026-12-10, B2)
+
+- **What:** creating a resource that already exists is a **programming error**: debug build asserts with a clear message; release build is a no-op (keeps the old value).
+- **Why:** draft §2.2 is silent; v1 had exactly this behaviour `[designed here]` and nothing contradicts it (Q11: resources are `set(Comp, Comp, v)` on the component entity). Failing loud in debug catches double-init; release must not crash a running game.
+- **Alternatives:** (b) last-write-wins (hides bugs); (c) error in release too (punishes shipping builds); (d) return a status (noisy API).
+- **How to overrule:** say "resource re-create = last write wins" (or any other rule) and SPEC §2 changes in one edit.
+- **Affects:** SPEC §2.2; ROUND0_SPIKE Q11 pointer now resolves here.
+
+## D020 — Round 1 meaning of `in <World>` and world-qualified queries (2026-12-10, B2)
+
+- **What:** `in <World>` (entity statements) and world-qualified queries/calls (`Lobby query {…}`, `Lobby.set(…)`) **compile only when the name is the default world** (a no-op qualification); any other world name is compile error `MAPLE0509 multi-world deferred`. The syntax stays exactly as the draft writes it (inputs §5: keep syntax free for later rounds).
+- **Why:** Round 1 implements one world (inputs §5); silently accepting `in Lobby` and ignoring it would lie; a hard error keeps the deferred feature honest and the diagnostic points at §3.
+- **Alternatives:** (b) accept and ignore any world name (dishonest); (c) drop the syntax now (breaks inputs §5).
+- **How to overrule:** owner accepts "accept-and-ignore" or accelerates multi-world; one SPEC §3/§11 edit.
+- **Affects:** SPEC §11 (multi-world), diagnostics MAPLE0509, golden inputs must not use non-default worlds in Round-1-passing code.
+
+## D021 — `on change` drops the `old` parameter (2026-12-10, B2)
+
+- **What:** signature is `on change Health(e, new)` — two parameters. A third parameter is compile error `MAPLE0512`.
+- **Why:** spike Q5 — jecs hooks deliver the new value only; the draft itself flags `old` as undecidable (§7.1). Storing the previous value would mean wrapping **every** `set` with a read-before-write, adding cost to the hottest path and contradicting the zero-overhead rule (draft §1).
+- **Alternatives:** (b) Maple keeps an old-value slot per component+entity (memory + write cost, breaks zero-overhead); (c) accept `(e, old, new)` with `old = nil` (silently lies to the user).
+- **How to overrule:** owner accepts the storage cost → SPEC §8 changes and the codegen stores old values.
+- **Affects:** SPEC §8.1 (changes the draft's example — listed in the B2 example checklist), diagnostics MAPLE0512, golden `12-signal`-style hooks in B3.
+
+## D022 — Coverage of `on construct Entity(e)` / `on destroy Entity(e)` (2026-12-10, B2)
+
+- **What:** `construct` fires for entities created by compiled Maple `entity {…}` statements (codegen calls a runtime helper immediately after the spawn). `destroy` fires immediately before an **explicit** despawn — `e.despawn()` / `Main.despawn(e)` — for any entity. Neither fires for: entities created by hand-written Luau (`world:entity()`), cascade deletions (e.g. `ChildOf` children deleted with a parent, jecs cleanup policies), or `world:delete` called directly.
+- **Why:** jecs has no entity-lifecycle hooks (Q9: no public observer; Q5: component hooks only). The honest scope is "where the compiler emits the call". The draft asks the agent to define the limit from what jecs offers — this is that limit.
+- **Alternatives:** (b) build a global construct hook on the observer (Q9 machinery: expensive, fires for every entity of every watched archetype — rejected for Round 1); (c) drop the hooks (draft lists them; O-14e keeps them).
+- **How to overrule:** owner asks for observer-based global coverage → moves to a later round with a cost note.
+- **Affects:** SPEC §8.1, CODEGEN_NOTES, golden hooks feature (B3).
+
+## D023 — In-place mutation warning (2026-12-10, B2)
+
+- **What:** keep v1's `MAPLE0510` as a **warning**: a table-field assignment (`pos.x += 1`) to a binding that came from a query term of a component that has an `on change` hook for it (syntactic best effort) warns that the hook will not fire.
+- **Why:** Q5 fact; the draft asks the agent to decide the warning detail; a warning (not error) matches "detectable cases only" and never blocks valid code that intentionally skips the hook.
+- **Alternatives:** (b) error (too aggressive — in-place writes are legitimate when no reaction is needed); (c) no warning (users get silently dead hooks).
+- **How to overrule:** "make it an error" or "drop it" — one diagnostics-table edit.
+- **Affects:** SPEC §3/§8 diagnostics.
+
+## D024 — `signal` borrows Mint's runtime; keyword lands in Round 1 (2026-12-10, B2)
+
+- **What:** the draft's §7.4 "borrow Mint's signal" means: Maple's `signal` declarations compile to Mint's `runtime/Signal.luau` (+ its vendored SignalPlus), copied into `maple/runtime/` when the keyword is implemented (Round 1). Round 0b only specifies the surface: `signal Name(params)` at top level; `Name:Fire(...)` immediate, `Name:Connect(fn)` returns a connection (Mint's shape — to be confirmed against Mint's source when implemented).
+- **Why:** draft says borrow directly; I-06 keeps `vendor/signalplus` only if used — this decision is what uses it (SignalPlus is Signal's dependency, Mint README versions Trove 1.8.0 / SignalPlus 3.7.2).
+- **Alternatives:** (b) drop `signal`, use only `on change`/`observe` (loses the immediate-callback case the draft keeps open); (c) write a new signal (pointless when Mint's is proven).
+- **How to overrule:** "no signal keyword in Round 1" → moves to BACKLOG; vendors then stay unused and may be removed (I-06).
+- **Affects:** SPEC §8.4, BACKLOG (implementation timing), vendor retention.
+
+## D025 — Sides of the `@world` and `@schedule` files (2026-12-10, B2)
+
+- **What:** both files are inherently `@shared`: they must **not** carry a side marker (`MAPLE0508` if they do). Side rules are enforced where the draft puts them — on **handler files**: a handler in an `@server` file may only bind phases whose `schedule <Event>` event exists on the server (client-only events ⇒ `MAPLE0502`). File side marker rules (mirroring Mint): the marker (`@server`/`@client`/`@shared`) is the first non-comment, non-blank line after `--!strict`-style directives; at most one (`MAPLE0505`); no marker means `@shared` (draft §1; Mint's configurable `defaultSide` is **not** adopted — draft fixes the default).
+- **Why:** the project has one world (must exist on both sides) and one schedule (must name client-only events for the client build while handlers live in side-marked files — draft §6.2's rule is per handler file: "phase ผูกกับ event ที่ไม่มีในฝั่งของไฟล์นั้น"). Mint puts the marker above `className` (LANGUAGE.md:9-11); the file-level analog is the top of the file.
+- **Alternatives:** (b) side-markable schedule file that only runs on one side (breaks one-project-schedule); (c) allow the marker anywhere (drags Mint's class-level placement onto files badly).
+- **How to overrule:** owner wants a side-restricted schedule → SPEC §1/§7 edit.
+- **Affects:** SPEC §1.1/§7, diagnostics MAPLE0505/0508.
+
+## D026 — No `Shutdown` phase in Round 1 (2026-12-10, B2)
+
+- **What:** the draft (§9) leaves it to the agent whether to add Mint's server `Shutdown` phase (bound to `BindToClose`). **Not added.** `PreStartup/Startup/PostStartup/Ready` stay the complete built-in set.
+- **Why:** O-05 (owner) says "The only names Maple itself provides are the startup hooks the draft lists (PreStartup, Startup, PostStartup, Ready)" — owner decisions beat the draft's open question. Adding a fifth name would contradict O-05.
+- **Alternatives:** add it anyway (rejected: precedence); silently ignore the question (rejected: docs must stay true).
+- **How to overrule:** owner amends O-05 ("plus Shutdown") → one SPEC §7 edit + scheduler hook to `BindToClose`.
+- **Affects:** SPEC §7; BACKLOG entry (so the idea is not lost).
+
+## D027 — `service` list separators (2026-12-10, B2)
+
+- **What:** both forms parse: `service Players ReplicatedStorage` (draft §8.3, whitespace-separated) and `service Players, RunService` / `service { Players, RunService, }` (Mint's documented forms, LANGUAGE.md:7).
+- **Why:** draft is the syntax source (its example has no commas) but Mint's parser accepts commas and Maple mirrors Mint's service surface (draft §8.3 "รูปแบบเดียวกับ Mint"); accepting both costs nothing and lets Mint examples be copied.
+- **Alternatives:** draft-only (rejects Mint-style lines); Mint-only (rejects the draft's own example).
+- **How to overrule:** pick one separator style — grammar edit in SPEC §17.
+- **Affects:** SPEC grammar sketch §17, golden services example if any.
+
+## D028 — Startup file-list entries are unique file stems (2026-12-10, B2)
+
+- **What:** entries in `PreStartup { … }` (and the other startup phases' blocks) are bare file **stems** (filename without `.mple`), as the draft's `file_name` example shows. Two project files sharing a stem, when both are listed, is compile error `MAPLE0513` (ambiguous entry).
+- **Why:** the draft shows identifiers, not paths; stems match how a project is usually laid out (one folder of `.mple` files) and the error keeps ambiguity out instead of guessing.
+- **Alternatives:** (b) full relative paths as quoted strings (deviates from the draft's bare-name example); (c) allow duplicates silently (first match wins — hides mistakes).
+- **How to overrule:** "use paths" → one grammar + SPEC §7 edit.
+- **Affects:** SPEC §7, diagnostics MAPLE0513.

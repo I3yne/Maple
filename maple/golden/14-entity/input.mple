@@ -1,0 +1,25 @@
+-- hand-written, not compiled. Feature: entity creation (anonymous and named
+-- forms — the annotated form lives in 15-struct), composition set/add/
+-- remove/get/has, and despawn. Every world comes from scope or default
+-- (O-02): no `in <World>` anywhere — non-default worlds are MAPLE0509 in
+-- Round 1 (D020). One-line bodies separate with commas (SPEC §1.3).
+-- ==== FILE: main.mple (ordinary code file) ====
+component Position { x: number, y: number, z: number }
+tag Hostile
+
+on Update()
+  local bullet = entity {
+    Position = { x = 0, y = 2, z = 2 }
+  }
+  local slime = entity slime {
+    Position = { x = 2, y = 1, z = 8 }
+    Hostile
+  }
+  bullet.set(Position, { x = 1, y = 2, z = 2 })
+  bullet.add(Hostile)
+  local p = bullet.get(Position)
+  local hostile = bullet.has(Hostile)
+  bullet.remove(Hostile)
+  bullet.despawn()
+  slime.despawn()
+end

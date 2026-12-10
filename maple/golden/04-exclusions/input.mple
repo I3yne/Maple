@@ -5,7 +5,7 @@
 schedule Heartbeat { Update }
 
 -- ==== FILE: main.mple (ordinary code file) ====
-component Health { hp: number }
+component Health: number
 tag Frozen
 
 on Update()

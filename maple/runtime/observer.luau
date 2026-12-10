@@ -20,19 +20,32 @@ Observer.__index = Observer
 type Options = {
 	onEnter: (e: any, ...any) -> (),
 	onLeave: (e: any) -> (),
+	-- Terms the entity must NOT have (draft `observe … { A, !B }`, O-14a).
+	-- Empty/absent = positive terms only (original behaviour).
+	excluded: { any }?,
 }
 
 export type Observer = typeof(setmetatable({} :: {
 	world: any,
 	terms: { any },
+	excluded: { any },
 	members: { [number]: boolean },
 	options: Options,
 	unsubs: { () -> () },
 }, Observer))
 
-local function matchesTerms(world: any, e: any, terms: { any }): boolean
+-- `ignore` (B3c run fact): inside a `removed` callback `world:has` still
+-- returns true for the component being removed (probe: "inside removed:
+-- has = true"), so a re-match triggered by an excluded term's removal must
+-- skip that term. `added` callbacks see the component already (has = true).
+local function matchesTerms(world: any, e: any, terms: { any }, excluded: { any }, ignore: any?): boolean
 	for _, t in terms do
 		if not world:has(e, t) then
+			return false
+		end
+	end
+	for _, t in excluded do
+		if t ~= ignore and world:has(e, t) then
 			return false
 		end
 	end
@@ -43,6 +56,7 @@ function Observer.new(world: any, terms: { any }, options: Options): Observer
 	local self = setmetatable({}, Observer)
 	self.world = world
 	self.terms = terms
+	self.excluded = options.excluded or {}
 	self.members = {}
 	self.options = options
 	self.unsubs = {}
@@ -50,8 +64,10 @@ function Observer.new(world: any, terms: { any }, options: Options): Observer
 	-- Seed: entities that already match (their `onEnter` fires once, at
 	-- creation — test T1 documents that as the contract).
 	for _, e in world:query(table.unpack(terms)) do
-		self.members[e] = true
-		options.onEnter(e)
+		if matchesTerms(world, e, terms, self.excluded) then
+			self.members[e] = true
+			options.onEnter(e)
+		end
 	end
 
 	-- React to every term being added/removed. A transition happens only when
@@ -60,7 +76,7 @@ function Observer.new(world: any, terms: { any }, options: Options): Observer
 		table.insert(
 			self.unsubs,
 			world:added(t, function(e)
-				if not self.members[e] and matchesTerms(world, e, terms) then
+				if not self.members[e] and matchesTerms(world, e, terms, self.excluded) then
 					self.members[e] = true
 					options.onEnter(e)
 				end
@@ -76,6 +92,31 @@ function Observer.new(world: any, terms: { any }, options: Options): Observer
 				-- delete or not: the member is gone either way (T5)
 				if delete then
 					self.members[e] = nil
+				end
+			end)
+		)
+	end
+	for _, t in self.excluded do
+		table.insert(
+			self.unsubs,
+			world:added(t, function(e)
+				if self.members[e] then
+					self.members[e] = nil
+					options.onLeave(e)
+				end
+			end)
+		)
+		table.insert(
+			self.unsubs,
+			world:removed(t, function(e, _id, delete)
+				if delete then
+					return -- dying entity: never enter
+				end
+				-- ignore `t` itself: its removal is what fired this callback
+				-- and `world:has(e, t)` still reads true here (B3c probe)
+				if not self.members[e] and matchesTerms(world, e, terms, self.excluded, t) then
+					self.members[e] = true
+					options.onEnter(e)
 				end
 			end)
 		)

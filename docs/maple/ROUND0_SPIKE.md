@@ -309,3 +309,12 @@ style) — the guarantee is about files that *rewrite* a source file.
 keep their numbers; declaration hoisting pads rather than shifts; expansions stay inside
 their source span; bootstrap/registry are separate files without an obligation. Checked by
 `Harness.checkLines` in the golden harness with a mutation self-test (B3d).
+
+## jecs hook visibility probe (B3c, run evidence)
+
+**Q17 (probe, 2026-12-09):** inside a `world:removed(C, fn)` callback,
+`world:has(e, C)` still returns **true** (the removal is committed after the callback);
+inside `world:added(C, fn)` it returns **true** (the add is committed before). Consequence:
+any re-match performed from a `removed` hook must ignore the term whose removal fired it —
+`maple/runtime/observer.luau` does exactly that (`matchesTerms(..., ignore)`), and enters
+triggered by an excluded term's removal skip `delete` callbacks. Recorded per O-17.

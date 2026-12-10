@@ -1,0 +1,22 @@
+-- hand-written, not compiled. Feature: `observe enter/leave` — jecs has no
+-- public multi-term observer (Q9), so the runtime builds one from
+-- per-component signals plus a membership set (maple/runtime/observer.luau;
+-- B3c added `excluded` for `!Dead`). Declared params are bound by codegen.
+-- ==== FILE: main.mple (ordinary code file) ====
+component Health: number
+tag Poisoned
+tag Dead
+
+observe enter { Health, Poisoned, !Dead }(e, hp)
+  -- runs once when the entity first matches all terms
+end
+
+observe leave { Health, Poisoned, !Dead }(e)
+  -- runs when any term stops matching
+end
+
+on Update()
+  for e, hp in query { Health } do
+    hp -= 1
+  end
+end

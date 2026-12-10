@@ -61,6 +61,32 @@ world:set(seed, Buff, false)
 world:set(seed, Buff, true)
 check("T6 disconnected observer is silent", #enters == before and #leaves >= 2, `{#enters}/{before}`)
 
+-- T7 (B3c, draft `observe … { A, !B }`): excluded terms gate membership —
+-- an entity with the excluded component never enters, and gaining/losing it
+-- leaves/enters.
+local enters7, leaves7 = {}, {}
+local Poisoned = world:component()
+local Dead = world:component()
+local obs7 = Observer.new(world, { Health }, {
+	excluded = { Dead },
+	onEnter = function(e)
+		table.insert(enters7, e)
+	end,
+	onLeave = function(e)
+		table.insert(leaves7, e)
+	end,
+})
+local a, b = world:entity(), world:entity()
+world:set(b, Dead, true) -- excluded BEFORE the positive terms arrive
+world:set(a, Health, 3)
+world:set(b, Health, 4)
+check("T7 excluded entity never enters", #enters7 == 1 and enters7[1] == a, tostring(#enters7))
+world:remove(b, Dead)
+check("T7 enter after excluded term removed", #enters7 == 2 and enters7[2] == b, tostring(#enters7))
+world:set(a, Dead, true)
+check("T7 leave when excluded term added", #leaves7 == 1 and leaves7[1] == a, tostring(#leaves7))
+obs7:disconnect()
+
 print(failures == 0 and "ALL OBSERVER TESTS PASSED" or `OBSERVER FAILURES: {failures}`)
 if failures > 0 then
 	error("observer tests failed", 0)

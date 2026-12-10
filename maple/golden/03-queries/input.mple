@@ -6,7 +6,7 @@
 schedule Heartbeat { Update }
 
 -- ==== FILE: main.mple (ordinary code file) ====
-component Health { hp: number }
+component Health: number
 
 on Update()
   for e, hp in query { Health } do

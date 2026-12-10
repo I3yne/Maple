@@ -474,3 +474,21 @@ the decision itself.
   hot loops (unmeasured).
 - **importance:** high
 - **changes-syntax:** no
+
+## D036 — Golden 16 gains the keyword term forms; §16 grammar gains keyword prefixes (2026-12-09, R1-M0(e))
+
+- **What:** golden `16-query-ops` now exercises `read`, `const`, `without`,
+  `with` and `?` (the draft §4.2 keyword/alias forms) in two extra loops, and
+  SPEC §16's `Term` rule gains `PrefKw = "read" | "const" | "without" | "with"`
+  as contextual keywords that exist only inside a query body.
+- **Why:** the plan's M0(e) found the golden's header promising read-only and
+  keyword forms the input never used; the draft's §4.2 table lists the
+  keywords, so the grammar sketch must accept them (M2 parses exactly §16).
+  Adding real loops is stronger evidence than fixing the header alone.
+- **Alternatives:** fix the header only (leaves the forms unpinned until M2/M3
+  tests); a new golden (more files for the same coverage).
+- **How to overrule:** revert the golden to the six-term header-only version
+  and drop `PrefKw` from §16.
+- **Affects:** `maple/golden/16-query-ops/{input,expected,test}`, SPEC §16.
+- **importance:** low
+- **changes-syntax:** no

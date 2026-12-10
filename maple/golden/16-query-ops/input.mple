@@ -1,9 +1,9 @@
 -- hand-written, not compiled. Feature: query term kinds (O-14a) — required,
--- read-only `-` (compile-time: writing back is MAPLE0504), without `!`,
--- with `&`, optional `+` (compiles to a separate read, may be nil — Q4:
--- jecs has no optional term), and `@cached` queries (Q3: :cached() exists
--- and auto-invalidates). Multi-line bodies: terms start at line starts; a
--- query body has NO binary operators (O-04).
+-- read-only `-`/`read`/`const` (compile-time: writing back is MAPLE0504),
+-- without `!`/`without`, with `&`/`with`, optional `+`/`?` (compiles to a
+-- separate read, may be nil — Q4: jecs has no optional term), and `@cached`
+-- queries (Q3: :cached() exists and auto-invalidates). Multi-line bodies:
+-- terms start at line starts; a query body has NO binary operators (O-04).
 -- ==== FILE: main.mple (ordinary code file) ====
 component Position { x: number, y: number, z: number }
 component Velocity { x: number, y: number, z: number }
@@ -18,5 +18,12 @@ on Update()
   end
   for e, pos in query { Position, &Enemy, +Shield } do
     -- optional term: separate read of Shield, may be nil
+    -- (extra comment line: keeps the emitter's end aligned — D029 packing)
+  end
+  for e, vel, pos in query { read Velocity, Position, without Dead } do
+    -- keyword aliases: read/without (= - and !)
+  end
+  for e, pos, vel in query { Position, const Velocity, with Enemy, ?Shield } do
+    -- keyword aliases: const/with; `?` aliases `+`
   end
 end

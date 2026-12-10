@@ -57,8 +57,17 @@
     claim C29, gate test `maple/codegen/query-bindings.test.luau` (PASS),
     `binding.luau` tags now use `world:add`, CODEGEN_NOTES padding note,
     BACKLOG rows. Gate **EXIT=0, 3s** (172 ok).
-- **Next step:** R1-M0(d) — add owner decisions O-18..O-22 to SPEC §15 status
-  table (O-12..O-17 already there); then M0(e) golden 16 header/missing forms.
+  - **M0(d) ✓** SPEC §15 now covers O-01..O-22 (rows O-18..O-22 added;
+    precedence line updated to O-01..O-22).
+  - **M0(e) ✓** golden 16 extended with `read`/`const`/`without`/`with`/`?`
+    forms (two new loops, 4 new assertions) + SPEC §16 `PrefKw` rule
+    (**D036**). Golden 16 PASS; gate **EXIT=0**.
+- **R1-M0 COMPLETE (a–e).** Decisions this milestone: D034, D035, D036.
+- **Next step:** R1-M1 — compiler workspace: prove the sandbox can build a
+  new root Cargo workspace offline (Mint D003 vendor approach), then copy the
+  `keep`/`adapt` parts of Mint's crates into `crates/maple-core` +
+  `crates/maple-cli` (binary `maple`), `.mple`/`MAPLE####`/`.maple.toml`
+  renames, `maple --version` + one CLI test in the gate, CI builds it.
 - **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
   missing forms; then M1..M9 per plan.
 - **Skipped so far:** none this round.

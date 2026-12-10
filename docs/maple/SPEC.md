@@ -4,7 +4,7 @@ This spec follows **`SPEC_DRAFT_v2.md`** — the owner's syntax source (F-02). T
 never edited; where this spec adds or tightens something the draft leaves open, the text is
 tagged `[designed here]` or cites the decision (`D0xx`) that did it, and every such difference
 from the draft is listed in **`SPEC_REBASE.md`** (one row per construct). Precedence when
-things conflict: owner decisions in `ROUND0_INPUTS.md` (O-01..O-17, I-11, I-12) > spike facts
+things conflict: owner decisions in `ROUND0_INPUTS.md` (O-01..O-22, I-11, I-12) > spike facts
 (`ROUND0_SPIKE.md`, tagged `[Qn]`) > the draft > everything else. The Round 0 reconstruction
 ("SPEC v1") survives only in git history.
 
@@ -749,7 +749,7 @@ O-14d (defaults); N5 (`on spawn` scope) → O-14e (`construct`/`destroy`, D022);
 | N8 | Which Mint lints to keep/adapt/drop (inputs §5) | (a) run Mint's full lint set with renames, (b) start from the diagnostics this spec needs only, (c) owner picks | **(b)** Round 1 implements the `MAPLE05xx` set above; the rest follow from Mint's catalog when the rename runs | some Mint lints arrive late |
 | N9 | `signal` keyword timing (D024) | (a) implement in Round 1 with Mint's module, (b) defer until a consumer exists (BACKLOG) | **(a)** — the draft keeps it, the module exists and is proven | (b) keeps `vendor/signalplus` unused (I-06: may then be dropped) |
 
-## 15. Owner-decision status (O-01..O-17, visible)
+## 15. Owner-decision status (O-01..O-22, visible)
 
 | id | subject | status in this spec |
 |---|---|---|
@@ -769,7 +769,12 @@ O-14d (defaults); N5 (`on spawn` scope) → O-14e (`construct`/`destroy`, D022);
 | O-14a–f | draft query markers; `to/except` remote-only; Rollback warn; no cleanup attr; construct/destroy hooks; multi-hooks | **applied** §4.2, §7.3, §6.2, §2.4, §7.1 (+D021/D022) |
 | O-15 | replication: levels, runtime `net.allow/deny`, fail-closed, snapshot/cleanup | **applied** §9 (+REPLICATION_DESIGN B4) |
 | O-16 | side markers Mint-style, default shared | **applied** §1.1 (+D025) |
-| O-17 | jecs-dependent details decided by run, logged | **applied** throughout (D019–D028) |
+| O-17 | jecs-dependent details decided by run, logged | **applied** throughout (D019–D028, D034–D035) |
+| O-18 | `@collection` removal: untag removes the Maple tag, destroy despawns (agent decides detection) | **applied** §8.2 (+D034: `Destroying` + `IsDescendantOf`; claims C27/C28) |
+| O-19 | `docs/MINT/` is a reference snapshot — copy, never edit in place; Maple gate is Maple-only with opt-in `check-mint.sh`; copied-code tests join the Maple gate | **applied** `scripts/check-all.sh` (Mint call removed) + `scripts/check-mint.sh` (R1-M0(a)); no `docs/MINT/` file touched in Round 1 so far (the two logged Round 0b edits stay) |
+| O-20 | N7 transport: Roblox native first, interface transport-agnostic; N8: `MAPLE05xx` only + classified Mint-lint list in BACKLOG; N9: `signal` implemented in Round 1 from Mint's module | **applied** N7 → §9/REPLICATION_DESIGN (no transport code this round); N8 lint classification **owed in BACKLOG at M9**; N9 → M7 (D024) |
+| O-21 | query loop binding rule (agent verifies against jecs and decides) | **applied** §4.4 (+D035, run-verified C29, gate test) |
+| O-22 | owner tests once at the end of the round, including Studio; agent prepares an example project + exact Studio steps | **applied** M8 (`examples/` + `docs/maple/STUDIO_CHECK.md`) + owner checks R1-01…R1-05 |
 
 ## 16. Grammar sketch (EBNF-ish; covers every draft example)
 
@@ -819,9 +824,13 @@ EnableStmt    = ("enable"|"disable") Ident ;                (* also valid in @sc
 QueryExpr     = [ Ident ] "query" [ Ident ] QueryBody       (* `Lobby query {…}` | `query name {…}` | `query {…}` *)
               | "@cached" [ Ident ] "query" [ Ident ] QueryBody ;
 QueryBody     = "{" { [ "," ] Term } "}" ;                  (* §1.3 comma rule *)
-Term          = [ Prefix ] Ident ;                          (* Prefix = "-" | "!" | "&" | "?" | "+" *)
+Term          = [ PrefOp | PrefKw ] Ident ;
+PrefOp        = "-" | "!" | "&" | "?" | "+" ;
+PrefKw        = "read" | "const" | "without" | "with" ;      (* contextual: only inside a QueryBody *)
 (* lexing rule (§4.2): inside QueryBody there are NO binary operators; Prefix binds only the
-   following term; a term may start at a line start; one-line bodies separate with ",". *)
+   following term; a term may start at a line start; one-line bodies separate with ",".
+   Keyword prefixes are the draft's aliases (§4.2 table): read/const = "-", without = "!",
+   with = "&". Outside a query body these words are ordinary identifiers. *)
 
 ObjectBody    = "{" { [ "," ] BodyItem } "}" ;              (* §1.3 comma rule *)
 BodyItem      = Ident "=" Expr | Ident | RelationCall | RelationAssign ;

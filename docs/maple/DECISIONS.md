@@ -404,3 +404,40 @@ the decision itself.
 - **importance:** low
 - **changes-syntax:** no
 
+## D034 — O-18 implementation: same-name Maple tag, untag removes it, `Destroying` despawns (2026-12-09, R1-M0(c))
+
+- **What:** three linked rules implementing owner decision O-18:
+  (1) `@collection tag X` — the identifier is also the Maple tag component
+  (set on the entity when the Roblox tag is gained, removed when it is lost);
+  (2) a genuine untag removes that component and the entity **survives**
+  (keeping `InstanceRef`; re-tag reuses the same entity per O-07);
+  (3) the entity is **despawned only when the Instance is destroyed**, detected
+  by connecting `Instance.Destroying` once per bound instance — the
+  `GetInstanceRemovedSignal` callback checks `inst:IsDescendantOf(game)` and
+  removes the component only when the instance is still in the DataModel, so a
+  plain unparent changes nothing. Either callback order is tolerated.
+- **Why:** O-18 requires tag-removal ≠ despawn and asks the agent to decide and
+  log the destroy detection. Official docs (fetched 2026-12-09) say
+  `GetInstanceRemovedSignal` fires on `RemoveTag` **and** on DataModel exit
+  (C27), so that signal alone cannot tell the two apart; `Instance.Destroying`
+  exists in the API dump (`globalTypes.d.luau:9451`, C28) and is the
+  docs-recommended destroy detector. The same-name component makes "symmetric
+  with add" concrete (add gives the entity the tag; untag takes it back).
+- **Evidence:** red-first — the new binding tests failed 5 ways on the old
+  code (untag despawned), then passed 12/12 after the change; goldens 05/06
+  extended (re-tag reuses the entity; unparent keeps it; destroy despawns).
+- **Alternatives:** (b) removed signal always despawns (the old policy —
+  directly contradicts O-18); (c) `Parent == nil` as the destroy test (a plain
+  unparent looks identical); (d) a `destroyed` flag set by `Destroying` and
+  read in the removed callback (order-sensitive under deferred SignalBehavior).
+- **How to overrule:** change SPEC §8.2, `maple/runtime/binding.luau` and
+  goldens 05/06 together (one edit each).
+- **Affects:** SPEC §8.2, claims C27/C28, `maple/runtime/binding.luau`,
+  `maple/codegen/golden_harness.luau` (fake instances gain `Destroying` +
+  `IsDescendantOf`), goldens 05/06, CODEGEN_NOTES/GOLDEN_COVERAGE rows.
+- **Still unknown:** real-Studio ordering of `Destroying` vs the removed signal
+  under deferred `SignalBehavior` (design is order-independent); whether
+  re-entering the DataModel re-fires `GetInstanceAddedSignal` (not needed for
+  correctness — the tag component was never removed on exit).
+- **importance:** medium
+- **changes-syntax:** no

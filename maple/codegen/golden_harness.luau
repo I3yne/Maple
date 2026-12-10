@@ -76,8 +76,14 @@ function Harness.fakeCollectionService(): any
 		return self.tags[tag] or {}
 	end
 	function svc:getInstance(instName: string): any
-		-- fixture helper: a bare table standing in for an Instance
-		return { ClassName = "Part", Name = instName }
+		-- fixture helper: a fake Instance (D034/O-18: Destroying + IsDescendantOf
+		-- so the binding can tell untag from destroy)
+		local inst: any = { ClassName = "Part", Name = instName, inDataModel = true }
+		inst.Destroying = signal()
+		function inst:IsDescendantOf(_game: any): boolean
+			return self.inDataModel
+		end
+		return inst
 	end
 	return svc
 end

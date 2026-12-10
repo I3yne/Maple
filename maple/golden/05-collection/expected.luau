@@ -7,18 +7,18 @@ local Gen = {}
 
 function Gen.build(world: any, runService: any, opts: any?)
 	opts = opts or {}
-	local Carried = opts.Carried
+	local X = opts.X
 	local sched = Scheduler.new({ runService = runService, side = opts.side or "server" })
 	sched:declareEvent("Heartbeat", { "Update" })
 	sched:register("Update", "maple/golden/05-collection/input.mple:13", function()
-		for _e in world:query(Carried) do
+		for _e in world:query(X) do
 			-- body placeholder (golden only)
 		end
 	end)
 	sched:connect()
 	-- @collection tag X bootstrap: lookup-or-create per tagged Instance
 	local binding = Binding.new(world, opts.collectionService, {})
-	binding:bindTag("X")
+	binding:bindTag("X", X)
 	return { scheduler = sched, binding = binding }
 end
 

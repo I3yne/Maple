@@ -7,8 +7,17 @@
 -- `InstanceRef` (decision D010 — checked against Roblox globals and the
 -- component-name = type-name rule).
 --
+-- O-18 (ROUND0_INPUTS §9, decision D034): untagging removes the Maple tag
+-- component from the entity (the entity survives); the entity is despawned
+-- only when the Instance itself is destroyed (detected via `Instance.Destroying`,
+-- connected once per bound instance). `GetInstanceRemovedSignal` fires both on
+-- RemoveTag and on DataModel exit (official CollectionService docs, fetched
+-- 2026-12-09), so the removed callback checks `IsDescendantOf(game)`: still a
+-- descendant => genuine untag; otherwise leave the tag component alone (the
+-- tag is still on the instance; Destroying handles destruction).
+--
 -- Tested against a FAKE CollectionService (hand-made fixture); real Roblox
--- behaviour is an owner check (R0-xx), not verified here.
+-- behaviour is an owner check (R1-02), not verified here.
 
 local jecs = require("../../vendor/jecs/src/jecs")
 
@@ -24,6 +33,8 @@ export type Binding = typeof(setmetatable({} :: {
 	byInstance: { [any]: number },
 	onEntity: ((inst: any) -> number)?,
 	_tagConnections: { any },
+	_tagComponents: { [string]: any },
+	_destroyWired: { [any]: boolean },
 }, Binding))
 
 local function instanceRef(world: any): any
@@ -40,6 +51,8 @@ function Binding.new(world: any, collectionService: any, opts: { onEntity: ((ins
 	self.byInstance = {}
 	self.onEntity = opts and opts.onEntity or nil
 	self._tagConnections = {}
+	self._tagComponents = {}
+	self._destroyWired = {}
 	instanceRef(world)
 	return self
 end
@@ -67,6 +80,7 @@ function Binding:entityFor(inst: any, _tag: string): number
 	end
 	self.world:set(e, instanceRef(self.world), inst)
 	self.byInstance[inst] = e
+	self:_wireDestroy(inst)
 	return e
 end
 
@@ -74,32 +88,59 @@ end
 function Binding:adopt(inst: any, e: number)
 	self.world:set(e, instanceRef(self.world), inst)
 	self.byInstance[inst] = e
+	self:_wireDestroy(inst)
 end
 
--- Round 1 semantics (test T4): untagging despawns the bound entity. Kept as a
--- method so the generated code decides the policy per construct.
-function Binding:release(inst: any)
-	local e = self:find(inst)
-	if e then
+-- D034: despawn the bound entity when the Instance itself is destroyed.
+-- Connected once per instance; order vs the removed signal does not matter
+-- (both callbacks tolerate either order).
+function Binding:_wireDestroy(inst: any)
+	if self._destroyWired[inst] then
+		return
+	end
+	self._destroyWired[inst] = true
+	inst.Destroying:Connect(function()
+		local e = self.byInstance[inst]
+		if e and self.world:contains(e) then
+			self.world:delete(e)
+		end
 		self.byInstance[inst] = nil
-		self.world:delete(e)
+	end)
+end
+
+-- O-18: genuine untag => remove the Maple tag component; the entity survives
+-- (it still holds InstanceRef; re-tagging reuses it — lookup-or-create, O-07).
+-- `comp` is the Maple tag component `bindTag` was given for this Roblox tag.
+function Binding:untag(inst: any, comp: any)
+	local e = self:find(inst)
+	if e and comp then
+		self.world:remove(e, comp)
 	end
 end
 
 -- Wire a tag: for every currently-tagged Instance, entityFor(...); future
--- adds call entityFor; future removes call release.
-function Binding:bindTag(tag: string)
+-- adds call entityFor; future removes apply the O-18 policy. `comp` is the
+-- Maple tag component generated for this @collection tag (same name; D034).
+function Binding:bindTag(tag: string, comp: any)
+	assert(comp ~= nil, "bindTag: the Maple tag component is required (O-18)")
 	local cs = self.collectionService
+	self._tagComponents[tag] = comp
 	for _, inst in cs:GetTagged(tag) do
-		self:entityFor(inst, tag)
+		local e = self:entityFor(inst, tag)
+		self.world:set(e, comp, true)
 	end
 	-- Signal names follow the CollectionService API shape (hand-made fixture in
 	-- tests; real-Studio verification is an owner check — labelled unverified).
 	cs:GetInstanceAddedSignal(tag):Connect(function(inst: any)
-		self:entityFor(inst, tag)
+		local e = self:entityFor(inst, tag)
+		self.world:set(e, comp, true)
 	end)
 	cs:GetInstanceRemovedSignal(tag):Connect(function(inst: any)
-		self:release(inst)
+		-- Fires on RemoveTag AND on DataModel exit (official docs): only a
+		-- genuine untag (still a descendant) removes the Maple tag component.
+		if inst:IsDescendantOf(game) then
+			self:untag(inst, comp)
+		end
 	end)
 end
 

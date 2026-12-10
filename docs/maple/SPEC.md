@@ -532,17 +532,38 @@ Instance despawns the entity. (v1's `@linked Part on p.Base` field-path form is 
 ### 8.2 `@collection` (draft §8.2; O-07, D010)
 
 ```maple
-@collection tag KillBrick             -- Roblox tag name = "KillBrick"
-@collection("EnemyNPC") tag Enemy     -- explicit Roblox tag name
+@collection tag KillBrick             -- Roblox tag name = "KillBrick"; also the Maple tag
+@collection("EnemyNPC") tag Enemy     -- explicit Roblox tag name; Maple tag = Enemy
 ```
+
+The identifier after `tag` **is the Maple tag component** as well (same-name rule,
+`[designed here]` from O-18's "symmetric with add", D034): gaining the Roblox tag gives
+the entity that component; losing it removes that component.
 
 Wired at `Startup` via `GetInstanceAddedSignal` / `GetInstanceRemovedSignal`. When an
 Instance gains the tag: **look up first whether an entity already exists for that Instance;
-create only if not** (O-07). The Instance is stored in the built-in component
-**`InstanceRef`** (D010 — `Instance` would collide with the Roblox type and the
-component-name-is-type-name rule; `Ref` too generic). Tag removal despawns the bound
-entity (Round 1 policy, golden `05-collection`/`06-instance`). Real Roblox behaviour is
-verified only against a hand-made fake service (C21, owner check).
+create only if not** (O-07), storing the Instance in the built-in component
+**`InstanceRef`** (D010) and setting the same-named Maple tag component.
+
+**Removal semantics (O-18, D034):**
+
+- **Tag removed** (`RemoveTag`, instance still in the DataModel): the Maple tag
+  component is **removed** from the entity — the entity survives (it keeps
+  `InstanceRef`); a later re-tag reuses the same entity (O-07 lookup-or-create).
+- **Instance destroyed**: the entity is **despawned**. Detection: the binding
+  connects `Instance.Destroying` once per bound instance; the
+  `GetInstanceRemovedSignal` callback checks `inst:IsDescendantOf(game)` and only
+  removes the tag component on a genuine untag — on a DataModel exit it does
+  nothing (the tag is still on the instance; `Destroying` handles destruction).
+  Either callback order is tolerated.
+- **Left the DataModel without `Destroy()`** (plain unparent): neither — the tag
+  component stays (the instance is still tagged) and the entity is not despawned.
+
+Evidence: official CollectionService docs fetched 2026-12-09
+(`GetInstanceRemovedSignal` fires on `RemoveTag` **and** on DataModel exit;
+`RemoveTag`/`Destroy` both fire it) and `Instance.Destroying` in the API dump
+(`docs/MINT/spikes/analyze/globalTypes.d.luau:9451`) — C27/C28. Real Roblox
+behaviour beyond the fake service is an owner check (C21, R1-02).
 
 ### 8.3 Services (draft §8.3)
 
@@ -655,6 +676,8 @@ spike disproved it; `unverified` = nobody has checked.
 | C24 | `task.defer` availability/semantics used in hook guidance (`how_to/110`) | **unverified** here (quoted, not run) |
 | C25 | `world:changed(Comp, fn)` wires listeners registered after the component has values; raw `world:set(Comp, jecs.OnChange, fn)` does not (fires only if registered before the component record exists) | **verified (M3 run, `_dbg_onchange`, recorded in D021-era SPEC §7.1 evidence)** |
 | C26 | Mint side markers sit above `className`; `defaultSide = shared\|none` in `mint.config`; side diagnostics are `MINT0901`–`MINT0905` | **verified (source: `docs/MINT/docs/LANGUAGE.md:9-45`, `ERRORS.md:645-694`)** |
+| C27 | `CollectionService:GetInstanceRemovedSignal(tag)` fires under two conditions: the tag is removed with `RemoveTag`, **or** an instance with the tag leaves the DataModel (destroy or unparent) | **verified (official docs fetched 2026-12-09: create.roblox.com CollectionService reference / Roblox/creator-docs `CollectionService.yaml`)** |
+| C28 | `Instance.Destroying` exists and fires when the instance (or an ancestor) is destroyed with `Destroy()`; `SignalBehavior` chooses immediate vs deferred timing | **verified (API dump `docs/MINT/spikes/analyze/globalTypes.d.luau:9451` + official Instance docs fetched 2026-12-09)** |
 
 Contradictions found: the spike contradicted one first-pass reading — `world:exists` looked
 like the existence API but is generation-blind (Q7), hence `contains` is mandated. Against

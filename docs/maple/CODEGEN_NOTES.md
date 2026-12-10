@@ -52,8 +52,8 @@ All 12 tests run under Lune from the repo root gate (`scripts/check-all.sh` runs
 | 02-phases | per-event phase lists, runtime enable/disable |
 | 03-queries | query loop decrements every entity each tick |
 | 04-exclusions | `!Frozen` never visited (`:without`) |
-| 05-collection | tag → one entity, InstanceRef stored, untag despawns |
-| 06-instance | `@linked` adopt-don't-recreate (O-07) |
+| 05-collection | tag → one entity + InstanceRef + same-name tag comp (D034); untag removes the comp (entity lives); destroy despawns (O-18) |
+| 06-instance | `@linked` adopt-don't-recreate (O-07); destroying the Instance despawns the adopted entity (O-18/D034) |
 | 07-fixed | fixed dt, catch-up cap, accumulator |
 | 08-exclusivity | `jecs.Exclusive` replaces the holder's previous target |
 | 09-side | client-only event builds on client, errors on server |

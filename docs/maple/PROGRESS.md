@@ -37,10 +37,18 @@
     generated file says `D019 Main.resource on an already-existing resource`,
     `D020 Round 1 meaning of in <World>`, `D028 Startup file-list entries are
     unique file stems` — matching DECISIONS.md exactly (gate-proven).
-- **Next step:** R1-M0(c) — O-18 into SPEC §8.2 + goldens 05/06 (tag removal
-  = remove the Maple tag, despawn only on Instance destroy); O-21 binding rule
-  into SPEC §4 with the example table (verify against jecs query iteration
-  Q2/Q4 first).
+  - **M0(c) part 1 — O-18 ✓** SPEC §8.2 rewritten (same-name Maple tag from
+    `@collection tag X`; untag removes the comp, entity survives; destroy
+    despawns via `Instance.Destroying` + `IsDescendantOf` check; unparent
+    changes nothing). Claims C27/C28 added (official docs fetched
+    2026-12-09). Decision **D034** (red-first: 5 failures on old binding →
+    12/12 green). `binding.luau` policy + harness fake instances gained
+    `Destroying`/`IsDescendantOf`; goldens 05/06 rewritten (re-tag reuses the
+    entity; destroy despawns); CODEGEN_NOTES/GOLDEN_COVERAGE rows updated.
+    Gate **EXIT=0, 3s** (line-correspondence 21/21).
+- **Next step:** R1-M0(c) part 2 — O-21 query binding rule: verify against
+  jecs query iteration (run), write the rule + example table into SPEC §4,
+  add a test.
 - **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
   missing forms; then M1..M9 per plan.
 - **Skipped so far:** none this round.

@@ -492,3 +492,41 @@ the decision itself.
 - **Affects:** `maple/golden/16-query-ops/{input,expected,test}`, SPEC §16.
 - **importance:** low
 - **changes-syntax:** no
+
+## D037 — M1 workspace: incremental copy strategy, offline vendor reuse, no toolchain pin (2026-12-09, R1-M1)
+
+- **What:** three linked M1 choices: (1) the crates are filled **milestone by
+  milestone** — M1 lands the workspace shell (`maple-core` lib constant,
+  `maple-cli` binary `maple` with `--version`/`--help`) and each later
+  milestone copies the Mint `keep`/`adapt` modules it needs, renamed as they
+  come in; (2) offline builds reuse **Mint's vendor tree** through a
+  git-ignored root `.cargo/config.toml` that the gate creates when
+  `docs/MINT/.cargo/vendor` exists (CI has network and never creates it);
+  (3) **no root `rust-toolchain.toml`** — the sandbox has plain cargo 1.97.0
+  (no rustup, so a pin would be ignored locally and only affect CI); the pin
+  can be added when CI shows it matters.
+- **Why:** a literal "copy every keep/adapt file at M1" does not compile:
+  `build/mod.rs` orchestrates `emit_classes` etc. which the audit classifies
+  `remove later` (OOP), so the copy has to be surgical and incremental or it
+  drags the OOP core in. Spike evidence (M1): a temp crate with serde +
+  serde_json **built and ran offline** from `docs/MINT/.cargo/vendor`
+  (`cargo build --offline` EXIT=0, output `{"x":1}`) — the vendor approach is
+  proven before any dependency is added. The Maple gate needs cargo anyway
+  (R1-M1 acceptance), so it also owns the local vendor-config convenience.
+- **Alternatives:** copy-all-now (does not compile without the OOP files —
+  rejected with evidence above); a root vendor tree of its own (duplicates
+  52 crates for nothing); committing `.cargo/config.toml` (would break CI,
+  which has no vendor tree); a root rust-toolchain pin (no rustup locally to
+  honour it; CI runners already provide a toolchain through setup-tools).
+- **How to overrule:** "copy everything up front" → one restructure of
+  `crates/`; "pin the toolchain" → add `rust-toolchain.toml` + CI install
+  step.
+- **Affects:** root `Cargo.toml`, `crates/maple-{core,cli}/**`,
+  `.gitignore` (`/.cargo/`, `/target/`), `scripts/check-all.sh` (cargo
+  section + config bootstrap), `scripts/selftest-cargo-gate.sh`, `Cargo.lock`.
+- **Still unknown:** whether CI's setup-tools leaves a vendor tree (if it
+  does, the gate's config makes CI offline too — harmless because the vendor
+  is complete for Mint's lock; if a future Maple dep is not vendored, the
+  gate fails loudly and we extend the vendor or drop `--offline`).
+- **importance:** medium
+- **changes-syntax:** no

@@ -6,3 +6,8 @@ docs/MINT/.git/
 docs/MINT/tools/
 # Gate logs
 gate.log
+
+# Root cargo config: sandbox-only offline vendor pointer (D037); the gate
+# creates it when docs/MINT/.cargo/vendor exists. CI has network and skips it.
+/.cargo/
+/target/

@@ -63,11 +63,26 @@
     forms (two new loops, 4 new assertions) + SPEC §16 `PrefKw` rule
     (**D036**). Golden 16 PASS; gate **EXIT=0**.
 - **R1-M0 COMPLETE (a–e).** Decisions this milestone: D034, D035, D036.
-- **Next step:** R1-M1 — compiler workspace: prove the sandbox can build a
-  new root Cargo workspace offline (Mint D003 vendor approach), then copy the
-  `keep`/`adapt` parts of Mint's crates into `crates/maple-core` +
-  `crates/maple-cli` (binary `maple`), `.mple`/`MAPLE####`/`.maple.toml`
-  renames, `maple --version` + one CLI test in the gate, CI builds it.
+- **Current milestone:** R1-M1 compiler workspace.
+  - **Offline spike ✓:** temp crate (serde + serde_json) built and ran from
+    Mint's vendor tree (`docs/MINT/.cargo/vendor`, 52 crates incl.
+    full_moon-3.0.0, serde-1.0.229): `cargo build --offline` EXIT=0, run
+    printed `{"x":1}`.
+  - **Workspace ✓:** root `Cargo.toml` (resolver 3, edition 2024, v0.1.0) +
+    `crates/maple-core` (VERSION const) + `crates/maple-cli` (bin `maple`:
+    `--version`/`-V`/`--help`/unknown-command exit 1) + `Cargo.lock`.
+    `maple --version` → `maple 0.1.0` (real run).
+  - **Gate ✓:** cargo section in `check-all.sh` (sources
+    `docs/MINT/tools/env.sh` when cargo is missing; creates git-ignored root
+    `.cargo/config.toml` → Mint's vendor when present) + mutation selftest
+    `scripts/selftest-cargo-gate.sh` (broken workspace rejected, real
+    workspace passes, SELFTEST PASS). Decision **D037** (incremental copy
+    strategy — full-copy-at-M1 does not compile because `build/*` pulls
+    `remove later` OOP files).
+- **Next step:** R1-M2 front end — copy/adapt Mint's lexer/parser/skeleton
+  (O-19) into `maple-core`, `.mple` grammar per SPEC §16, spans on every
+  node, tests: every draft example that the spec says parses + one negative
+  test per diagnostic.
 - **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
   missing forms; then M1..M9 per plan.
 - **Skipped so far:** none this round.

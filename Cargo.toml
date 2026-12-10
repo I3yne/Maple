@@ -1,0 +1,15 @@
+# Maple compiler workspace (R1-M1, ROUND1_PLAN §4).
+# Mint's own workspace (docs/MINT/Cargo.toml) is untouched and not a member;
+# the offline vendor tree under docs/MINT/.cargo is reused through the
+# git-ignored root .cargo/config.toml (D037; created by the gate when present).
+[workspace]
+resolver = "3"
+members = ["crates/maple-core", "crates/maple-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+maple-core = { path = "crates/maple-core" }

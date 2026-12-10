@@ -62,6 +62,11 @@ if compgen -G "maple/codegen/*.test.luau" > /dev/null; then
   fi
 fi
 
+# Generated-file freshness: ROUND_SUMMARY.md must match DECISIONS.md
+# (ROUND1_PLAN rule 4; F-03 — wrong id or title fails here too).
+echo "-- round-summary freshness --"
+bash scripts/gen-round-summary.sh --check || status=$?
+
 # Mutation self-tests: each new check must be shown able to fail.
 if compgen -G "scripts/*selftest*" > /dev/null; then
   echo "-- mutation self-tests --"

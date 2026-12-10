@@ -59,7 +59,39 @@ All 12 tests run under Lune from the repo root gate (`scripts/check-all.sh` runs
 | 09-side | client-only event builds on client, errors on server |
 | 10-startup | startup phases run once, in order |
 | 11-events | per-site cursor consumes each generation once |
-| 12-signal | OnChange fires on set, not on in-place mutation (Q9) |
+| 12-signal | OnChange fires on set, not on in-place mutation (Q5/C25) |
+| 13-registry | world/component/tag/resource registry, source-order ids (Q8), per-world resources (Q11) |
+| 14-entity | anonymous+named creation, set/add/remove/get/has/despawn -> world:delete, default world (O-02) |
+| 15-struct | struct templates compile away; O-01/D008 passing case (MAPLE0503 described) |
+| 16-query-ops | all term kinds, `:cached()` (Q3), optional = separate read (Q4) |
+| 17-rewrites | `hp -= 1` -> set (O-03), in-place table mutation, removal in own loop (Q12) |
+| 18-hooks | add/remove hooks (C25), construct/destroy scope (D022), despawn -> world:delete |
+| 19-observe | enter/leave with excluded terms (Q9 + B3c `excluded`), param binding |
+| 20-q15-schedule | the eight usable Q15 events, one connection each (Q15a), home rotation (O-08) |
+| 21-relations | pairs in bodies, valued relation, wildcard query (Q6) |
+
+## Golden module shape (B3d, required by the line check)
+
+Each `expected.luau` packs its prelude so that every emission lands on the
+source's line: `--!strict` + one header line + requires + `Gen` + the build
+opening + compressed setup must all fit ABOVE the first `on`/`observe` line of
+the input; `sched:register(...function()` replaces `on <Phase>()` on its exact
+line; bodies map line-for-line (`;`-joins where one source line expands to two
+statements); blank expected lines are allowed only where the input line is
+structure-only (`}`, `end`, blank, comment); verbose comments live AFTER
+`return Gen` (generated region, past the source's line count — Mint's
+`sourcemap.rs:95-100` pattern). Hook/observe emissions (`world:added`,
+`Observer.new`) sit on their source lines too; phase opens are pinned by the
+orderKey instead (`input.mple:<line>`).
+
+## Observe statements and runtime observers
+
+Two `observe` statements with identical terms compile to **two** runtime
+observers in Round 0 (no merging — each `Observer.new` carries both callbacks,
+the unused one a no-op). Merging them into one shared membership set is a
+listed optimisation, not a pinned contract. Declared params (`e, hp`) are
+bound by codegen via `world:get` (Q11 reads); the runtime passes only the
+entity.
 
 ## Startup file lists vs the M4 runtime (B3 note)
 
@@ -130,8 +162,11 @@ that API. Golden `10-startup`'s input is written with the draft statements.
 - **Exemptions** (checked not at all): declaration lines outside bodies (registry hoisting
   pads them), `--!strict`/prologue lines, blank lines, comment lines, and the separate
   bootstrap/registry files (rule 4).
-- **Mutation self-test:** `scripts/selftest-line-correspondence.sh` shifts a logic line in
-  a copy of a golden's `expected.luau` and asserts `checkLines` fails (proved in B3d).
+- **Mutation self-test:** `scripts/selftest-line-correspondence.sh` (proved in B3d):
+  original passes; a blank inserted before a logic line fails ("blank/comment where
+  input has logic"); a disjoint-identifier line swap fails ("no shared identifier").
+- **Gate:** `maple/codegen/line-correspondence.test.luau` runs `checkLines` over every
+  golden from `scripts/check-all.sh` (B3d).
 
 ## Known gaps (honest list)
 

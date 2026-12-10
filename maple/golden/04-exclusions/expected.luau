@@ -1,18 +1,17 @@
 --!strict
--- GOLDEN OUTPUT (hand-written, M3) for maple/golden/04-exclusions/input.mple.
+-- GOLDEN OUTPUT (hand-written, B3b) for maple/golden/04-exclusions/input.mple.
 local Scheduler = require("../../runtime/scheduler")
 
 local Gen = {}
 
 function Gen.build(world: any, runService: any, opts: any?)
 	opts = opts or {}
-	local Health = opts.Health
-	local Frozen = opts.Frozen
-	local sched = Scheduler.new({ runService = runService, side = opts.side or "server" })
-	sched:declareEvent("Heartbeat", { "Update" })
+	local Health, Frozen = opts.Health, opts.Frozen
+	local sched = Scheduler.new({ runService = runService, side = opts.side or "server" }); sched:declareEvent("Heartbeat", { "Update" })
 	sched:register("Update", "maple/golden/04-exclusions/input.mple:11", function()
 		for e, hp in world:query(Health):without(Frozen) do
-			world:set(e, Health, hp - 1)
+			hp = hp - 1
+			world:set(e, Health, hp)
 		end
 	end)
 	sched:connect()
@@ -20,3 +19,4 @@ function Gen.build(world: any, runService: any, opts: any?)
 end
 
 return Gen
+-- `!Frozen` -> query:without(Frozen): excluded entities are never visited.

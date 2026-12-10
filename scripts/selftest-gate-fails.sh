@@ -4,7 +4,7 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
-LUNE=$(command -v lune || echo docs/MINT/tools/lune)
+LUNE=$(command -v lune || echo "$ROOT/docs/MINT/tools/lune")
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/failing.test.luau" <<'LUA'

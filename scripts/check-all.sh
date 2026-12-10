@@ -15,7 +15,7 @@ echo "== Maple checks =="
 # M3: golden tests (Lune). Each maple/golden/<nn>-<name>/ has test.luau.
 if compgen -G "maple/golden/*/test.luau" > /dev/null; then
   if command -v lune >/dev/null 2>&1 || [[ -x docs/MINT/tools/lune ]]; then
-    LUNE=$(command -v lune || echo docs/MINT/tools/lune)
+    LUNE=$(command -v lune || echo "$ROOT/docs/MINT/tools/lune")
     echo "-- golden tests ($LUNE) --"
     for t in maple/golden/*/test.luau; do
       echo "golden: $t"
@@ -32,7 +32,7 @@ fi
 # M4: runtime prototype tests (Lune).
 if compgen -G "maple/runtime/tests/*.luau" > /dev/null; then
   if command -v lune >/dev/null 2>&1 || [[ -x docs/MINT/tools/lune ]]; then
-    LUNE=$(command -v lune || echo docs/MINT/tools/lune)
+    LUNE=$(command -v lune || echo "$ROOT/docs/MINT/tools/lune")
     echo "-- runtime tests ($LUNE) --"
     for t in maple/runtime/tests/*.luau; do
       echo "runtime: $t"
@@ -50,7 +50,9 @@ fi
 # relative to their own directory, so run them with cwd = maple/codegen.
 if compgen -G "maple/codegen/*.test.luau" > /dev/null; then
   if command -v lune >/dev/null 2>&1 || [[ -x docs/MINT/tools/lune ]]; then
-    LUNE=$(command -v lune || echo docs/MINT/tools/lune)
+    # Absolute path: this section runs with cwd = maple/codegen, where a
+    # repo-relative fallback would not resolve (CI's 127, 2026-12-10).
+    LUNE=$(command -v lune || echo "$ROOT/docs/MINT/tools/lune")
     echo "-- codegen checks ($LUNE) --"
     for t in maple/codegen/*.test.luau; do
       echo "codegen: $t"
@@ -112,4 +114,9 @@ fi
 
 echo
 echo "GATE EXIT=$status"
+if [ "$status" -ne 0 ] && [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  # Surface the failing section where the API can read it (log artifacts
+  # may be unreachable from restricted networks).
+  echo "::error title=Maple gate::GATE EXIT=$status"
+fi
 exit "$status"

@@ -81,18 +81,18 @@ Gate script interface: none for the owner (`bash scripts/check-all.sh` as before
 
 ### 6. Real CI state of the final commit
 
-Run **48424311710** (head `3520c0a`, PR #1) — `gh run view` per job:
+**Last CI-verified head: `8e67bbb` — run 48439513461 — conclusion success, 6/6 jobs:**
 
 | job | conclusion |
 |---|---|
 | Rust (ubuntu-latest) | success |
-| Rust (windows-latest) | success (first attempt on head `8f1bf5e` failed the Mint watch-timing test `strict_luaurc::watch_brings_the_file_back_on_the_next_rebuild` — classified flake, D017; fresh run passed) |
+| Rust (windows-latest) | success |
 | Maple gate | success |
 | Zed extension | success |
 | Docs site | success |
 | Catalog and extension | success |
 
-Run conclusion: **success** (6/6). Accepted red jobs: none. Final head `bb6789c` (this docs-only commit): run **48429743423** — conclusion **success**, 6/6 jobs (Rust ubuntu ✅, Rust windows ✅, Maple gate ✅, Zed ✅, Docs site ✅, Catalog ✅). PR #1 head = `bb6789c`; main untouched; not merged.
+History on this PR (all `gh run view`, per job): run 48424311710 (`3520c0a`) 6/6 success; run 48418525468 (`8f1bf5e`) 5/6 — `Rust (windows-latest)` failed Mint's `strict_luaurc::watch_brings_the_file_back_on_the_next_rebuild` timing test (flake, D017); run 48429743423 (`bb6789c`) 6/6 success; run 48435625849 (`be01614`) 5/6 — same windows flake (D017 addendum); run 48439513461 (`8e67bbb`) 6/6 success. Accepted red jobs: none — every red was the D017 flake and every affected head has a green run. This record's own commit is docs-only; its run is reported with the PR head.
 
 ### 7. Owner checks to run next
 

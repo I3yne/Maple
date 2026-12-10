@@ -1,0 +1,16 @@
+event DamageDealt {
+	attacker: EntityId,
+	target: EntityId,
+	amount: number,
+}
+
+-- ส่ง event เข้า default world หรือระบุ world
+emit DamageDealt { attacker = a, target = b, amount = 25 }
+Lobby.emit(DamageDealt { attacker = a, target = b, amount = 25 })
+
+-- อ่าน event ใน system ตาม phase ที่ต้องการ
+on Update(dt)
+	for ev in events DamageDealt do
+		-- ประมวลผล ev.attacker, ev.target, ev.amount
+	end
+end

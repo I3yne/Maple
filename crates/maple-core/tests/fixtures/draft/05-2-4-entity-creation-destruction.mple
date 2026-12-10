@@ -1,0 +1,36 @@
+-- สร้างและ spawn ใน default world
+entity slime {
+	Position = { x = 2, y = 1, z = 8 }
+	Health = 200
+	Hostile
+}
+
+-- ระบุ world ที่ต้องการ
+entity shopkeeper in Lobby {
+	Position = { x = 0, y = 0, z = 0 }
+}
+
+-- สร้างให้อยู่หลาย world พร้อมกัน
+entity jack in Lobby, Main {
+	Health = 100
+}
+
+-- กฎการใช้เครื่องหมาย , (comma) ดู §1
+entity goblin { Health = 100, Position = { x = 0, y = 0, z = 0 } } -- ผ่าน: บรรทัดเดียวต้องมี ,
+-- entity barrel { Health = 50 Position = {} }                      -- ไม่ผ่าน: บรรทัดเดียวไม่มี ,
+entity apple { -- หลายบรรทัดจะใส่หรือไม่ใส่ , ก็ได้ (snippet แนะนำให้ไม่ใส่เพราะ clean และเขียนเร็วกว่า)
+	Health = 20
+	Position = { x = 1, y = 2, z = 3 }
+}
+
+-- สร้างแบบ dynamic (spawn ทันที)
+local bullet: EntityId = entity {
+	Position = { x = 0, y = 2, z = 2 }
+}
+local npc = entity in Lobby {
+	Health = 50
+}
+
+-- ลบ entity
+Main.despawn(bullet)
+e.despawn() -- ถ้า compiler รู้ world ของ e จาก scope ใช้ world นั้น ถ้าไม่รู้ใช้ default world

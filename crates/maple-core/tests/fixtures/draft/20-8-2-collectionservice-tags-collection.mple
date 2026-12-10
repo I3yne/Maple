@@ -1,0 +1,2 @@
+@collection tag KillBrick             -- ใช้ชื่อ tag ใน Roblox เป็น "KillBrick"
+@collection("EnemyNPC") tag Enemy     -- กำหนดชื่อ tag ใน Studio เอง

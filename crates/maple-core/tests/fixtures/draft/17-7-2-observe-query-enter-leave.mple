@@ -1,0 +1,7 @@
+observe enter { Health, Poisoned, !Dead }(e, hp, poison)
+	-- รันครั้งเดียวเมื่อ entity ตรงตามเงื่อนไขครบ
+end
+
+observe leave { Health, Poisoned, !Dead }(e)
+	-- รันเมื่อเงื่อนไขใดเงื่อนไขหนึ่งหายไป
+end

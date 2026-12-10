@@ -1,0 +1,9 @@
+for e, pos in Main query { Position } do
+	-- e มาจาก Main แต่สั่งแก้/อ่านข้อมูลของ entity เดียวกันใน Lobby ได้ทันที
+	Lobby.set(e, Health, 100)
+	Lobby.add(e, Ready)
+	local hp = Lobby.get(e, Health)
+end
+
+-- อ่าน resource ข้าม world
+local lobbyClock = Lobby.get(GameClock)

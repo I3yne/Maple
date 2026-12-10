@@ -1,0 +1,6 @@
+service Players ReplicatedStorage
+
+service {
+	Players,
+	ReplicatedStorage,
+}

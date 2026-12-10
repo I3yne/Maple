@@ -1,0 +1,24 @@
+-- Component hooks
+on add Health(e, hp)
+	print(e, hp)
+end
+
+on remove Health(e)
+end
+
+on change Health(e, old, new)
+end
+
+-- Entity lifecycle hooks
+on construct Entity(e)
+end
+
+on destroy Entity(e)
+end
+
+-- Phase state hooks
+on enable Input()
+end
+
+on disable Input()
+end

@@ -87,10 +87,26 @@
     per SPEC §16) + seeded `data/errors.json` (**D038**: `MAPLE0004/0101/0102`
     syntax block + SPEC §13 `0501..0515`; `0511`/`0515` = probable).
     `cargo test -p maple-core` **48/48**; workspace builds.
-- **Next step:** M2b — the Maple skeleton parser (`ast.rs` + `parser.rs`):
-  declarations, `@world`/`@schedule`, statements, query bodies, relations,
-  handlers, observe, events/emit/to/except, services, attributes, comma rule;
-  then draft-example fixtures + negative tests.
+  - **M2b ✓ parser:** `ast.rs` (spans on every node) + `parser.rs`
+    (recursive descent over the copied lexer): file kinds (`@world` /
+    `@schedule` / side marker), all declarations with attributes and their
+    argument forms (`@remote(client -> server)`, `@collection("X")`,
+    `@replicated(all, unreliable)`), statements (entity/emit/on/observe/
+    enable + Luau local/function/if/while/repeat/for/return/assign),
+    query + object bodies with the §1.3 comma rule, relation args with `_`,
+    typed fields, audiences (`to`/`except`), Pratt expressions with Luau
+    precedence and call sugar. Decision **D039** (contextual dispatch, `!`
+    substitution in the lexer, schedule/startup list separation).
+  - **M2 tests ✓:** 23/23 SPEC_DRAFT_v2 example blocks parse
+    (`tests/fixtures/draft/` + manifest); 5 negatives cover the syntax
+    diagnostics (`MAPLE0101`, `MAPLE0102` x4 incl. the §2.4 no-comma case
+    and §16's no-operator query rule, `MAPLE0004`); **all 21 golden
+    inputs parse** too (they are multi-file documents split on
+    `-- ==== FILE:` markers). `cargo test --workspace`: 2 + 62 + 7 green;
+    gate **EXIT=0**.
+- **Next step:** R1-M3 semantics — validate analysis on the parsed tree
+  (every `MAPLE05xx` of SPEC §13 with source locations, D038 catalog),
+  `maple explain` in the Mint style, catalog/docs coverage tests.
 - **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
   missing forms; then M1..M9 per plan.
 - **Skipped so far:** none this round.

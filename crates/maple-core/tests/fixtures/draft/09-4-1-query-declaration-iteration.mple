@@ -1,0 +1,22 @@
+-- ประกาศแบบมีชื่อ
+query movable {
+	Position -- ใส่แค่ชื่อ component/tag ไม่ต้องระบุ type ซ้ำ
+	Velocity
+}
+
+-- เก็บลงตัวแปร local
+local movableQuery = query { Position, Velocity }
+
+-- เขียนแบบ inline ใน loop (ไม่ต้องพิมพ์ .iter() เองตาม jecs เวอร์ชันใหม่)
+for e, pos, vel in query { Position, Velocity } do
+	pos.x += vel.x * dt
+end
+
+-- ระบุ world ที่ต้องการ query
+for e, burn in Lobby query { Burning, !Dead } do
+	burn.duration -= dt
+	if burn.duration <= 0 then
+		e.remove(Burning)
+		-- หรือ Lobby.remove(e, Burning)
+	end
+end

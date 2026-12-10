@@ -6,10 +6,12 @@
 //! this crate by copying and adapting Mint's `keep`/`adapt` modules
 //! (`docs/maple/MINT_AUDIT.md`, O-19: copy, never edit Mint in place).
 
+pub mod ast;
 pub mod catalog;
 pub mod diagnostics;
 pub mod invariant;
 pub mod lexer;
+pub mod parser;
 pub mod paths;
 pub mod render;
 

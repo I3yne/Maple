@@ -1,0 +1,22 @@
+-- ประกาศ relation (ทั้งแบบไม่มีข้อมูล, แบบ exclusive และแบบมีข้อมูล)
+relation ChildOf
+@exclusive relation Targeting -- 1 entity เล็งได้ทีละเป้าหมายเดียว (แทนที่ของเดิมอัตโนมัติ)
+relation DealsDamage: number
+
+-- ใช้งานตอนสร้าง entity หรือเพิ่ม/ลบภายหลัง
+entity sword {
+	ChildOf(player)
+	DealsDamage(slime) = 25
+}
+
+e.add(Targeting(boss))
+e.remove(Targeting(boss))
+
+-- ใช้งานใน query (ใช้ _ แทน wildcard)
+for e, target in query { Targeting(_) } do
+	-- target คือ EntityId ของเป้าหมาย
+end
+
+for e, pos in query { ChildOf(player), Position } do
+	-- entity ที่เป็นลูกของ player และมี Position
+end

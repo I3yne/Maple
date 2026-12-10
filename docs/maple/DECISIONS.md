@@ -559,3 +559,38 @@ the decision itself.
   fixtures (now cite `MAPLE0511` rather than Mint codes).
 - **importance:** medium
 - **changes-syntax:** no
+
+## D039 — Parser construction: contextual dispatch, `!` lexing, list separation (2026-12-09, R1-M2)
+
+- **What:** three implementation choices for the §16 parser. (1) **Contextual
+  dispatch**: the lexer reserves nothing (Mint's rule); at statement position
+  a word starts a Maple construct only when its lookahead matches
+  (`component` + name + `{`/`:`, `on` always, `enable` + name, ...), otherwise
+  it parses as Luau — so `local on = 1` and `component = 5` keep working.
+  (2) **`!` lexing**: full_moon's Luau lexer has no `!` symbol (it would be a
+  fatal token error), so the copied lexer substitutes bare `!` with `?`
+  (one byte for one byte, offsets unchanged; token text still slices the
+  original source) before lexing; `# !` in a shebang is skipped. (3) **Phase
+  and startup lists** (`schedule X { A B }`, `PreStartup { a b }`) accept any
+  separation — SPEC §16 does not put them under the §1.3 comma rule, the
+  draft writes them one per line, and Round 0's accepted goldens write them
+  space-separated on one line; ObjectBody/QueryBody keep the strict rule
+  (golden 02's negative still fails without its comma).
+- **Why:** (1) is how Mint's parser survives shared keywords and is the only
+  approach the SPEC's "contextual keywords" note allows. (2) is forced:
+  `!Dead` cannot tokenize otherwise, and byte-preserving substitution keeps
+  every span exact (no offset arithmetic to get wrong). (3) follows the
+  contracts that exist: SPEC §16's grammar for these lists has no comma
+  requirement, and the goldens (accepted M5 input) pin space separation.
+- **Alternatives:** reserve `Maple` keywords in the lexer (breaks `local on =
+  1`); pre-process `!` in the parser instead (the lexer would still fail);
+  enforce commas in schedule lists (would reject golden 01/02 as written —
+  rejected: goldens are the acceptance).
+- **How to overrule:** reserve keywords in `data/keywords.json` + lexer and
+  re-run the draft fixtures; require commas in schedule lists and rewrite the
+  affected goldens in the same change.
+- **Affects:** `crates/maple-core/src/{lexer,parser}.rs`, tests
+  (`draft_examples.rs` splits golden inputs on `-- ==== FILE:` markers —
+  that is the Round 0 multi-file format, not new syntax).
+- **importance:** medium
+- **changes-syntax:** no

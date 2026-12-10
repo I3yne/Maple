@@ -1,0 +1,13 @@
+local e = entity {}
+
+-- ผ่านตัวแปร e (compiler แปลงเป็น World:set / :add / :remove ให้โดยไม่มี overhead)
+e.set(Position, { x = 0, y = 1, z = 0 }) -- เพิ่มหรืออัปเดตข้อมูล component
+e.add(Hostile)                            -- เพิ่ม tag
+e.remove(Hostile)                         -- ลบ component หรือ tag
+local pos = e.get(Position)               -- อ่านค่า (ไม่มีคืน nil)
+local alive = e.has(Health)               -- เช็คว่ามี component/tag ไหม
+
+-- ผ่านชื่อ world โดยตรง
+Main.set(e, Position, { x = 0, y = 1, z = 0 })
+Main.add(e, Hostile)
+Main.remove(e, Hostile)

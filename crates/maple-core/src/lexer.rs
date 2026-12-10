@@ -18,8 +18,38 @@ pub struct Token<'a> {
     pub trivia: bool,
 }
 
+/// Maple's `!` (`without`) query prefix is not a Luau symbol: full_moon's
+/// lexer treats a bare `!` as a fatal error. Substitute every `!` with `?`
+/// (both one byte, so every offset is preserved) before lexing. Token text
+/// still slices the ORIGINAL source, so `!` round-trips into the AST; only
+/// the shebang line's `#!` is left alone, because full_moon detects it by
+/// the exact two characters.
+fn substitute_bang(source: &str) -> std::borrow::Cow<'_, str> {
+    if !source.contains('!') {
+        return std::borrow::Cow::Borrowed(source);
+    }
+    let mut bytes = source.as_bytes().to_vec();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'#' && i + 1 < bytes.len() && bytes[i + 1] == b'!' && i <= 1 {
+            // shebang: skip to end of line
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i] == b'!' {
+            bytes[i] = b'?';
+        }
+        i += 1;
+    }
+    // The bytes are still valid UTF-8: only ASCII `!` (0x21) was changed.
+    std::borrow::Cow::Owned(String::from_utf8(bytes).expect("ASCII substitution"))
+}
+
 pub fn tokenize<'a>(path: &Path, source: &'a str) -> Result<Vec<Token<'a>>> {
-    let (tokens, errors) = match Lexer::new(source, LuaVersion::luau()).collect() {
+    let scan = substitute_bang(source);
+    let (tokens, errors) = match Lexer::new(&scan, LuaVersion::luau()).collect() {
         LexerResult::Ok(tokens) => (tokens, vec![]),
         LexerResult::Recovered(tokens, errors) => (tokens, errors),
         LexerResult::Fatal(errors) => (vec![], errors),
@@ -234,6 +264,26 @@ mod tests {
         assert!(is_contextual_keyword("observe"));
         assert!(!is_contextual_keyword("extends"));
     }
+    #[test]
+    fn bang_query_prefix_survives_lexing() {
+        // `!Dead` is Maple's `without` prefix; full_moon would reject `!`.
+        let source = "for e in query { !Dead, ?Shield } do\nend\n";
+        let tokens = tokenize(Path::new("T.mple"), source).unwrap();
+        assert!(tokens.iter().any(|t| t.text == "!"));
+        assert!(tokens.iter().any(|t| t.text == "?"));
+        // The text still comes from the original source.
+        let joined: String = tokens.iter().map(|t| t.text).collect();
+        assert!(joined.contains("!Dead"));
+        // A shebang keeps its `#!`.
+        let shebang = "#!/usr/bin/env lua\nlocal x = 1\n";
+        let tokens = tokenize(Path::new("T.mple"), shebang).unwrap();
+        assert!(tokens.iter().any(|t| t.text.starts_with("#!")));
+        // `!` inside a string is untouched and lexes as one string.
+        let quoted = "local s = \"a!b\"\n";
+        let tokens = tokenize(Path::new("T.mple"), quoted).unwrap();
+        assert!(tokens.iter().any(|t| t.text == "\"a!b\""));
+    }
+
     #[test]
     fn reports_unclosed_string() {
         let source = "var x = \"oops\n";

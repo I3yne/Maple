@@ -1,0 +1,14 @@
+component Velocity {
+	x: number,
+	y: number,
+	z: number,
+}
+component Position { x: number, y: number, z: number }
+component Health: number
+
+tag Hostile
+
+resource GameClock {
+	elapsed: number,
+	paused: boolean,
+}

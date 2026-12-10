@@ -58,7 +58,7 @@ not sum its own rows) — both files now state method M. Supporting detail
 | `docs/MINT/tests/fixtures` (30 dirs, 182 `.mint` files) | file names + assertions | rules 1, 6 | `.mple` + `MAPLE####` | fixtures pin the names — rename + update assertions in the SAME commit |
 | `docs/MINT/plugins/` | `Mint*` plugin ids | rule 4 | `Maple*` | plugin identity |
 | `docs/MINT/bench/`, `spikes/` | `MINT_ROUND` etc. | rules 4, 5 | `MAPLE_ROUND` … | tooling |
-| `scripts/` (Maple root: `check-all.sh`, `prepare-mint-git.sh`) | `Mint gate`, `MINT_BIN`-adjacent comments, `I3yne/Mint` URLs | rule 9 + keep upstream URLs | comments say "Mint upstream"; **URLs stay `github.com/I3yne/Mint`** (they fetch Mint's grammar rev — D007) | docs clarity, no behaviour change |
+| `scripts/` (Maple root: `check-all.sh`, `selftest-*`) | `Mint gate`, `MINT_BIN`-adjacent comments, `I3yne/Mint` URLs | rule 9 + keep upstream URLs | comments say "Mint upstream"; **URLs stay `github.com/I3yne/Mint`** (they fetch Mint's grammar rev — D007) | docs clarity, no behaviour change |
 | `.github/workflows/ci.yml` | job names, `Mint gate` step, `I3yne/Mint` URLs | rule 9 for names; **URLs stay** | job `Maple gate` | same as scripts |
 | `maple/**` (our code) | `docs/maple` mentions of Mint are *citations* | rule 9 selectively | — | citations of Mint stay Mint |
 | `vendor/jecs` | 1 file (README mention) | none | — | vendored, do not touch |

@@ -115,6 +115,7 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Question:** After D007, `zed_check.py` `rev` passes but `fetch` still fails: it clones `file://<docs/MINT>` and that path is not a git repository (in Mint's own repo `docs/MINT` *was* the repo root). Also `check_differential` needs `git ls-files` under `docs/MINT` to list the `.mint` files, and with a nested repo present every git command under `docs/MINT` resolves to the nested one.
 - **Options:** (a) leave the gate red (unacceptable — R0-01 needs a runnable gate); (b) edit Mint's zed_check (forbidden, rule 5); (c) create a **nested repository** at `docs/MINT` whose `mint-import` branch advertises the grammar commit (fetched from upstream Mint) and whose index holds the imported working tree.
 - **Choice:** **(c)** via a new Maple-owned script `scripts/prepare-mint-git.sh` (local + CI). The nested `.git` is gitignored at the repo root and never committed; no file under `docs/MINT` is modified; nested repo size ≈ 6 MB.
+- **Superseded by D032 (Round 0b):** the cause was removed instead — the script and the nested repo are deleted.
 - **Evidence:** after running it, `python3 scripts/zed_check.py` → exit 0, `16 Zed checks passed; 4 did NOT run` (SKIPs are passes without `MINT_ZED_REQUIRE_ALL`); outer `git status` stays clean.
 - **Affects:** root `.gitignore`, `.github/workflows/ci.yml`, owner check R0-01 pre-step.
 - **Unknown:** none material; if the owner dislikes a nested repo, the alternative is dropping the zed checks from the composed gate (would contradict "Mint gate unchanged").
@@ -222,3 +223,107 @@ Format per `AGENT_WORKFLOW.md` §3.2: question, options with evidence, choice, r
 - **Alternatives:** (b) full relative paths as quoted strings (deviates from the draft's bare-name example); (c) allow duplicates silently (first match wins — hides mistakes).
 - **How to overrule:** "use paths" → one grammar + SPEC §7 edit.
 - **Affects:** SPEC §7, diagnostics MAPLE0513.
+
+## D029 — Golden input/expected file conventions (B3)
+
+- **What:** Two format conventions for the goldens: (1) an `input.mple` may
+  contain more than one draft file, separated by `-- ==== FILE: <name>
+  (kind) ====` headers, so one evidence file can show the `@schedule`/
+  `@world` file next to an ordinary code file (the plan asks for a single
+  `input.mple` per directory); (2) each `expected.luau` packs its prelude so
+  every emission lands on the source's line (comments live after
+  `return Gen`), because O-12 line correspondence is checked by
+  `Harness.checkLines`.
+- **Why:** The draft's schedule/world files contain nothing but their own
+  statements, so handlers cannot live in them — evidence needs both files;
+  and the line check only passes if generated glue never consumes a line
+  inside a handler block.
+- **Alternatives:** separate `input` files per directory (breaks the plan's
+  one-`input.mple` shape); weakening the check to body-only for hooks too
+  (would leave `world:added`/`Observer.new` positions unchecked).
+- **How to overrule:** change GOLDEN_COVERAGE/CODEGEN_NOTES and re-pack the
+  goldens.
+
+## D030 — Observer `excluded` option and the stale-`has` fact (B3c)
+
+- **What:** `maple/runtime/observer.luau` gained `options.excluded` (draft
+  `observe … { A, !B }`, O-14a), and re-matches triggered from an excluded
+  term's removal **ignore the term being removed** (`matchesTerms(..., ignore)`),
+  skipping `delete` callbacks.
+- **Why (run evidence, Q17):** inside a `world:removed` callback
+  `world:has(e, C)` still returns true (probe output recorded in
+  ROUND0_SPIKE "hook visibility probe"), so a naive re-match never fires the
+  enter; `added` callbacks already see the component.
+- **Alternatives:** defer re-matches with `task.defer` (extra scheduling,
+  harder to test under Lune); drop `!Dead` support from observe (the draft's
+  own example uses it).
+- **How to overrule:** change the observer and golden 19 together.
+- **Mint files touched:** none.
+
+## D031 — Lifecycle emission shape, despawn rewrite, two observers (B3c)
+
+- **What:** (a) `on construct/destroy Entity` compile to **module-local
+  listener tables** inside the generated build — construct fires after the
+  compiled `entity { … }` body is composed, destroy immediately before the
+  explicit despawn; (b) `e.despawn()` / `Main.despawn(e)` rewrite to
+  `world:delete(e)` (jecs 1.0.15 has no `despawn` — run); (c) two `observe`
+  statements compile to **two** runtime observers (no merging in Round 0).
+- **Why:** jecs has no lifecycle signal (D022 scope pins which events exist);
+  `world:delete` is the real API (verified by the golden tests); merging
+  observers would hide the source's two statements behind one membership set
+  with no test demanding it.
+- **Alternatives:** a `runtime/lifecycle.luau` module now (deferred to Round 1
+  in BACKLOG); name the rewrite `despawn` in output (lies about the API);
+  merge observers (optimisation, listed in CODEGEN_NOTES).
+- **How to overrule:** change golden 18/19 + CODEGEN_NOTES sections.
+
+## D032 — Mint-git cause removed: zed_check patched, prepare-mint-git.sh deleted (B6)
+
+- **What:** `docs/MINT/scripts/zed_check.py` now works without a nested
+  `.git` at `docs/MINT`: the `rev` check resolves the pinned grammar commit
+  through the working tree when it is a real Mint clone, otherwise through a
+  bare cache at `docs/MINT/tools/zed-mint.git` (git-ignored) fetched depth-1
+  from `https://github.com/I3yne/Mint`; the `fetch` check uses
+  `ROOT.as_uri()` when `docs/MINT/.git` exists and `REPOSITORY_URL` otherwise
+  (the same remote Zed itself uses). `scripts/prepare-mint-git.sh` is
+  deleted, its two CI steps removed, references updated; the `.gitignore`
+  line stays as belt-and-braces.
+- **Why:** I-11 allows editing Mint; the plan says prefer removing the cause.
+  The nested repo was the thing that needed a manual first step, GNU-only
+  `grep -oP`, a network fetch, and a proof that it does not disturb the root
+  repository — all five problems disappear with it.
+- **Evidence:** without any nested `.git`, `python3 scripts/zed_check.py` →
+  exit 0, 16 ok / 4 SKIP / 0 FAIL (compiler-dependent skips as before);
+  `git status --porcelain` at the root shows only this round's edits.
+- **Network/offline:** one depth-1 fetch from github.com on a cold cache
+  (warm cache: `docs/MINT/tools/zed-mint.git` persists across runs);
+  offline with a cold cache the `rev` check fails with the fetch error.
+- **Alternatives (rejected):** keep `prepare-mint-git.sh` and make it
+  idempotent/portable (still a nested `.git` inside the tracked tree);
+  point `origin` at the root Maple repo (wrong history).
+- **Mint files touched:** `docs/MINT/scripts/zed_check.py` (reason: cause
+  removal per B6/I-11).
+- **How to overrule:** restore the script from git history (commit before
+  `815c945`-era files; the script's last version is in Round 0 history) and
+  revert the zed_check hunks.
+
+## D033 — Windows flake: quiescence wait added to the watch test (B6e, D017 follow-up)
+
+- **What:** `docs/MINT/crates/mint-cli/tests/strict_luaurc.rs`
+  (`watch_brings_the_file_back_on_the_next_rebuild`) now waits for the
+  initial build to go **quiescent** (output content stable across two reads
+  250 ms apart) before deleting `out/.luaurc`, instead of deleting as soon as
+  the file first exists.
+- **Why:** the recorded flake (D017: 2 fails / 6 Windows runs) fits an
+  in-flight first rebuild rewriting `.luaurc` inside the 600 ms
+  "nothing rebuilds" window; deleting after quiescence closes that race.
+  Cheap (~8 lines), keeps the test's intent.
+- **Honesty:** this machine cannot run Windows; the fix is logically targeted
+  but the proof is the next Windows CI runs — the BACKLOG entry stays until
+  several green Windows runs are recorded.
+- **Alternatives:** delete the test (loses the watch invariant); leave as-is
+  (accepted red was never an option — accepted red: none).
+- **Mint files touched:** `docs/MINT/crates/mint-cli/tests/strict_luaurc.rs`
+  (reason: D017 flake, B6(e) explicitly allows it).
+- **How to overrule:** revert the hunk; the flake returns to BACKLOG as
+  unfixed.

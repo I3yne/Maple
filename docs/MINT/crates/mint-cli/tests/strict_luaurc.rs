@@ -205,6 +205,23 @@ fn watch_brings_the_file_back_on_the_next_rebuild() {
     };
     let output = root.join("out/shared/Hello.luau");
     wait("build", &|| output.is_file());
+    // Let the first build go fully quiescent before deleting: a rebuild that
+    // is still in flight would rewrite `out/.luaurc` inside the 600 ms
+    // "nothing rebuilds" window below (the D017 Windows flake; D033).
+    let settle_deadline = Instant::now() + Duration::from_secs(12);
+    let mut previous = String::new();
+    loop {
+        let current = std::fs::read_to_string(&output).unwrap_or_default();
+        if !current.is_empty() && current == previous {
+            break;
+        }
+        previous = current;
+        assert!(
+            Instant::now() < settle_deadline,
+            "the initial build did not settle"
+        );
+        std::thread::sleep(Duration::from_millis(250));
+    }
     std::fs::remove_file(&luaurc).unwrap();
     // Deleting a file under `out/` is not a change of the sources: nothing
     // rebuilds, so the file stays away until a source changes.

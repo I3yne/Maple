@@ -1,5 +1,6 @@
 
-# Nested git repo Mint checks need at docs/MINT (scripts/prepare-mint-git.sh, D015)
+# Belt-and-braces: the D015 nested repo at docs/MINT was removed in Round 0b
+# (D032 — zed_check no longer needs it); ignore it if one ever reappears.
 docs/MINT/.git/
 # Mint tool installs (gitignored by Mint itself too)
 docs/MINT/tools/

@@ -30,10 +30,8 @@ jobs:
         working-directory: docs/MINT
         run: bash scripts/setup-tools.sh
       # Mint's gate runs zed_check.py: it needs the Python tree-sitter binding
-      # (exit 2 without it) and a git repository at docs/MINT that advertises
-      # the grammar commit (D007/D015).
-      - name: Zed tools and docs/MINT git (D007/D015)
-        run: bash scripts/prepare-mint-git.sh
+      # (exit 2 without it). The grammar-commit check fetches its rev into a
+      # git-ignored cache on its own (D032; the D015 nested repo is gone).
       - name: Zed tools (binding)
         working-directory: docs/MINT
         run: bash scripts/setup-zed-tools.sh
@@ -164,10 +162,8 @@ jobs:
           bash scripts/setup-zed-tools.sh
       - name: Build mint
         run: cargo build -p mint-cli
-      # The import squashed Mint's history; prepare docs/MINT as a nested
-      # repository advertising the grammar commit (D007/D015).
-      - name: Grammar commit (D007/D015)
-        run: bash ../../scripts/prepare-mint-git.sh
+      # Grammar rev check: zed_check fetches the pinned commit into its own
+      # git-ignored cache when this tree has no .git (D032).
       - name: Grammar, queries and manifest
         env:
           MINT_ZED_REQUIRE_ALL: "1"

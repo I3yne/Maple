@@ -9,9 +9,12 @@ the gate. No Roblox Studio check is needed for this round (ROUND0B_PLAN §6).
 - [ ] **R0-01** `bash scripts/check-all.sh > /tmp/gate.log 2>&1; echo "EXIT=$status"`
   then `git status --short` (must print nothing). *Fresh-sandbox note (0b):* a
   new clone needs `MINT_SANDBOX_OFFLINE=1 MINT_ALLOW_TOOL_FALLBACK=auto bash
-  scripts/setup-tools.sh` (in `docs/MINT`), `bash scripts/prepare-mint-git.sh`
-  (until B6 removes it), and `bash docs/MINT/scripts/setup-zed-tools.sh`
-  (python tree-sitter binding; the gate errors with a pointer if missing).
+  scripts/setup-tools.sh` (in `docs/MINT`) and `bash
+  docs/MINT/scripts/setup-zed-tools.sh` (python tree-sitter binding; the gate
+  errors with a pointer if missing). No git prep step anymore: the grammar
+  rev check fetches into its own git-ignored cache (D032) — that one fetch
+  needs network to github.com on a cold cache; offline with a warm cache
+  (`docs/MINT/tools/zed-mint.git`) the gate still runs.
   Round 0 head `9fc79df`: EXIT=0. Round 0b head: see `PROGRESS.md`.
 - [ ] **R0-02** PR review of this branch (not merged, not on main); check
   `vendor/jecs` against the owner's Wally install (version and files) and read

@@ -2,7 +2,7 @@
 
 ## Resume point
 
-**Round 0b: B0 ✓ B1 ✓ B2 ✓ B3 ✓** (all committed+pushed; full gate **GATE EXIT=0** in `/tmp/gate.log` after `setup-tools.sh` + `prepare-mint-git.sh` + `setup-zed-tools.sh` re-ran in the fresh sandbox).
+**Round 0b: B0 ✓ B1 ✓ B2 ✓ B3 ✓ B5 ✓ B6 ✓** (all committed+pushed; full gate **GATE EXIT=0** in `/tmp/gate.log`). Fresh sandbox restores `setup-tools.sh` + `setup-zed-tools.sh` only — `prepare-mint-git.sh` is deleted (D032).
 - B2: `SPEC.md` rewritten on draft v2 (D018–D028); SPEC_REBASE rows resolved; `git diff SPEC_DRAFT_v2.md` empty.
 - B3: (a) `GOLDEN_COVERAGE.md`; (b) 12 inputs → draft syntax; (c) goldens 13–21 added (21/21 green); (d) `Harness.checkLines` (O-12) on all 21 + `maple/codegen/line-correspondence.test.luau` in the gate + `scripts/selftest-line-correspondence.sh` (blank-shift + disjoint-swap mutations proved failing); (e) `CODEGEN_NOTES.md` → `docs/maple/CODEGEN_NOTES.md`. Observer: `excluded` option + Q17 stale-has fix (T7). M4 runtime 4/4.
 - Head before this step: `0b72150`.

@@ -1,8 +1,12 @@
--- Golden feature r7-fixed: a fixed-timestep phase runs at a fixed dt with a
--- cap on catch-up steps (SPEC §7; scheduler:setFixed).
+-- hand-written, not compiled. Feature: a fixed-timestep phase runs at a
+-- fixed dt with a cap on catch-up steps (SPEC §6.2; scheduler:setFixed).
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
 @schedule
-on Heartbeat { Sim }
+schedule Heartbeat { Sim }
 
-on Sim() {
-  emit Tick { id = 1 } to all
-}
+-- ==== FILE: main.mple (ordinary code file) ====
+event Tick { id: number }
+
+on Sim()
+  emit Tick { id = 1 }
+end

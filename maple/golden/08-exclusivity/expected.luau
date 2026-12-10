@@ -11,7 +11,7 @@ function Gen.build(world: any, runService: any, opts: any?)
 	local Parent = opts.Parent
 	local sched = Scheduler.new({ runService = runService, side = opts.side or "server" })
 	sched:declareEvent("Heartbeat", { "Update" })
-	sched:register("Update", "maple/golden/08-exclusivity/input.mple:13", function()
+	sched:register("Update", "maple/golden/08-exclusivity/input.mple:12", function()
 		-- golden placeholder body
 	end)
 	sched:connect()

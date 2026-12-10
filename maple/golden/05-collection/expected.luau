@@ -10,7 +10,7 @@ function Gen.build(world: any, runService: any, opts: any?)
 	local Carried = opts.Carried
 	local sched = Scheduler.new({ runService = runService, side = opts.side or "server" })
 	sched:declareEvent("Heartbeat", { "Update" })
-	sched:register("Update", "maple/golden/05-collection/input.mple:15", function()
+	sched:register("Update", "maple/golden/05-collection/input.mple:13", function()
 		for _e in world:query(Carried) do
 			-- body placeholder (golden only)
 		end

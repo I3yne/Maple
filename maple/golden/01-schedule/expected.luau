@@ -12,7 +12,7 @@ function Gen.build(world: any, runService: any, opts: any?)
 	local events = EventStore.new()
 	events:declare("Tick")
 	-- one connection per event (Mint scheduler shape); home schedule = the
-	-- first `on Heartbeat` block -> rotate buffers at its tick end (SPEC §11)
+	-- first `schedule` statement -> rotate buffers at its tick end (SPEC §10)
 	local sched = Scheduler.new({
 		runService = runService,
 		side = opts.side or "server",

@@ -1,13 +1,18 @@
--- Golden feature r10-startup: startup phases come from bare name lines in
--- @schedule (SPEC §7.2); the bootstrap requires the file list of each phase
--- in (path, line) order and runs PreStartup -> Startup -> PostStartup -> Ready
--- once (SPEC §11 entry points).
+-- hand-written, not compiled. Feature: startup hooks and their file lists
+-- (draft §6.2): `PreStartup { stem, ... }` lists file stems top-down; the
+-- bootstrap requires them in order before running the phase (D028: stems are
+-- unique per list, MAPLE0513). PreStartup -> Startup -> PostStartup -> Ready
+-- run once (SPEC §10 entry points).
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
 @schedule
-PreStartup
-Startup
-PostStartup
-Ready
+PreStartup { main }
+Startup { main }
+PostStartup { main }
+Ready { main }
 
-on Ready() {
-  emit Tick { id = 99 } to all
-}
+-- ==== FILE: main.mple (ordinary code file) ====
+event Tick { id: number }
+
+on Ready()
+  emit Tick { id = 99 }
+end

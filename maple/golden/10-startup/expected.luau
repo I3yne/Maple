@@ -12,7 +12,7 @@ function Gen.build(world: any, runService: any, opts: any?)
 	local sched = Scheduler.new({ runService = runService, side = opts.side or "server" })
 	sched:declareStartup({ "PreStartup", "Startup", "PostStartup", "Ready" })
 	-- file list of Ready in (path, line) order
-	sched:registerStartup("Ready", "maple/golden/10-startup/input.mple:12", function()
+	sched:registerStartup("Ready", "maple/golden/10-startup/input.mple:16", function()
 		events:post("Tick", { id = 99 })
 	end)
 	sched:connect()

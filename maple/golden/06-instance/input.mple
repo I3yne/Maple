@@ -1,17 +1,19 @@
--- Golden feature r6-instance: instance bindings (O-07) — the Instance lives in
--- the built-in InstanceRef component (D010); `@linked` reaches an Instance
--- from an entity field. Round 1: lookup-or-create only, never id tables.
-@world {
-  Holder: component { },
-}
-
-@linked Part on holder.Base @collection tag Y
-
+-- hand-written, not compiled. Feature: instance bindings (O-07) — the
+-- Instance lives in the built-in InstanceRef component (D010); `@linked
+-- component` binds an entity component to a Roblox Instance of that class
+-- (draft §8.1 — v1's `on holder.Base` field-path form is dropped, SPEC_REBASE
+-- row 8.1.1). Round 1: lookup-or-create only, never id tables.
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
 @schedule
-on Heartbeat { Update }
+schedule Heartbeat { Update }
 
-on Update() {
-  for e in query Holder {
-    -- reads e.Base (an Instance) via InstanceRef
-  }
-}
+-- ==== FILE: main.mple (ordinary code file) ====
+@collection tag Y
+@linked component Part: BasePart
+tag Holder
+
+on Update()
+  for e in query { Holder } do
+    -- the bound Part is reachable via e.get(Part) / InstanceRef
+  end
+end

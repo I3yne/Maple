@@ -19,7 +19,7 @@ function Gen.build(world: any, runService: any, opts: any?)
 		end,
 	})
 	sched:declareEvent("PreRender", { "Render" })
-	sched:register("Render", "maple/golden/09-side/input.mple:8", function()
+	sched:register("Render", "maple/golden/09-side/input.mple:16", function()
 		events:post("Tick", { id = 1 })
 	end)
 	sched:connect()

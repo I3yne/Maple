@@ -11,7 +11,7 @@ function Gen.build(world: any, runService: any, opts: any?)
 	events:declare("Damage")
 	-- reader cursor state lives at the `for ev in events` site (one per site);
 	-- codegen initialises it when the module loads, before any post
-	local siteCursor = events:reader("Damage", "maple/golden/11-events/input.mple:17")
+	local siteCursor = events:reader("Damage", "maple/golden/11-events/input.mple:14")
 	local consumed = opts.consumed -- { } the test observes what the loop saw
 	local sched = Scheduler.new({
 		runService = runService,
@@ -23,7 +23,7 @@ function Gen.build(world: any, runService: any, opts: any?)
 		end,
 	})
 	sched:declareEvent("Heartbeat", { "Update" })
-	sched:register("Update", "maple/golden/11-events/input.mple:17", function()
+	sched:register("Update", "maple/golden/11-events/input.mple:13", function()
 		for ev in siteCursor:iter() do
 			table.insert(consumed, ev.amount)
 		end

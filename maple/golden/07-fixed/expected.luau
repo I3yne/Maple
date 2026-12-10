@@ -19,7 +19,7 @@ function Gen.build(world: any, runService: any, opts: any?)
 		end,
 	})
 	sched:declareEvent("Heartbeat", { "Sim" })
-	sched:register("Sim", "maple/golden/07-fixed/input.mple:7", function()
+	sched:register("Sim", "maple/golden/07-fixed/input.mple:10", function()
 		events:post("Tick", { id = 1 })
 	end)
 	sched:setFixed("Sim", opts.fixedStep or 1 / 60, opts.maxSteps or 4)

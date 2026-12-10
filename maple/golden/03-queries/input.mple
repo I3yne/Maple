@@ -1,15 +1,15 @@
--- Golden feature r3-queries: a handler whose body is a query loop compiles to
--- a world:query loop (SPEC §4/§11); value mutation during iteration changes
--- the stored component without moving archetypes (Q4/Q7).
-@world {
-  Health: component { hp: number },
-}
-
+-- hand-written, not compiled. Feature: a handler whose body is a query loop
+-- compiles to a world:query loop (SPEC §4/§10); value mutation during
+-- iteration changes the stored component without moving archetypes (Q12).
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
 @schedule
-on Heartbeat { Update }
+schedule Heartbeat { Update }
 
-on Update() {
-  for e, hp in query Health {
-    Health.set(e, hp - 1)
-  }
-}
+-- ==== FILE: main.mple (ordinary code file) ====
+component Health { hp: number }
+
+on Update()
+  for e, hp in query { Health } do
+    hp -= 1
+  end
+end

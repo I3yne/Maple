@@ -2,7 +2,31 @@
 
 ## Resume point
 
-**Round 0b: B0 ✓ B1 ✓ B2 ✓ B3 ✓ B5 ✓ B6 ✓** (all committed+pushed; full gate **GATE EXIT=0** in `/tmp/gate.log`). Fresh sandbox restores `setup-tools.sh` + `setup-zed-tools.sh` only — `prepare-mint-git.sh` is deleted (D032).
+**Round 0b COMPLETE: B0 ✓ B1 ✓ B2 ✓ B3a–e ✓ B4 ✓ B5 ✓ B6 ✓ B7 ✓** (all
+committed+pushed). Full gate **GATE EXIT=0** in `/tmp/gate.log` — run *without*
+the nested `docs/MINT/.git` (D032 cause removal) and *without*
+`prepare-mint-git.sh` (deleted). Fresh sandbox restores only
+`setup-tools.sh` + `setup-zed-tools.sh`; the one network fetch (grammar rev
+cache, cold `docs/MINT/tools/zed-mint.git`) happens inside `zed_check` itself.
+
+### Round 0b closeout counts
+
+- Spike questions answered: **17 of 17** (Q01–Q17; Q17 new this round).
+- SPEC: re-based on the draft row by row (`SPEC_REBASE.md`, 18/18 rows
+  resolved, D019–D028); draft untouched (`git diff` empty).
+- Goldens: **21 of 21** PASS; 12 features covered (plan's 12 + 2 features
+  added; 13–21 = 9 new goldens); all 12 original inputs rewritten to draft
+  syntax; all 21 `expected.luau` line-aligned (`checkLines` 0 failures).
+- Runtime tests: **6** (core 4 + observer + two-observer).
+- Mutation selftests: **2** (`selftest-gate-fails.sh`,
+  `selftest-line-correspondence.sh` — original passes, blank-shift fails,
+  disjoint-swap fails).
+- Mint files touched (I-11): **2** — `scripts/zed_check.py` (D032),
+  `crates/mint-cli/tests/strict_luaurc.rs` (D033).
+- Decisions recorded: **D018–D033** (D015 marked superseded by D032).
+- Interfaces/exits changed: **none** (no release; no Roblox run here).
+- Owner checks: `OWNER_CHECKS.md` R0-01…R0-10 + R0b-01…R0b-05.
+- Round summary + reading list: **`docs/maple/ROUND_SUMMARY.md`**.
 - B2: `SPEC.md` rewritten on draft v2 (D018–D028); SPEC_REBASE rows resolved; `git diff SPEC_DRAFT_v2.md` empty.
 - B3: (a) `GOLDEN_COVERAGE.md`; (b) 12 inputs → draft syntax; (c) goldens 13–21 added (21/21 green); (d) `Harness.checkLines` (O-12) on all 21 + `maple/codegen/line-correspondence.test.luau` in the gate + `scripts/selftest-line-correspondence.sh` (blank-shift + disjoint-swap mutations proved failing); (e) `CODEGEN_NOTES.md` → `docs/maple/CODEGEN_NOTES.md`. Observer: `excluded` option + Q17 stale-has fix (T7). M4 runtime 4/4.
 - Head before this step: `0b72150`.

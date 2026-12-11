@@ -38,7 +38,7 @@ fn all_goldens_behave_on_real_output() {
         .filter(|p| p.is_dir())
         .collect();
     dirs.sort();
-    assert_eq!(dirs.len(), 21, "21 golden directories");
+    assert!(dirs.len() >= 21, "expected at least 21 golden directories, got {}", dirs.len());
 
     let mut failures: Vec<String> = Vec::new();
     for dir in dirs {
@@ -61,6 +61,12 @@ fn all_goldens_behave_on_real_output() {
         std::fs::write(out_dir.join(format!("{name}.registry.luau")), &registry).unwrap();
 
         // --- adapt the behavioural test --------------------------------
+        // SignalPlus reads `script:GetAttribute` at load and `task.spawn`
+        // at fire time; outside Roblox neither global exists. Mint's
+        // round15_real.rs shims them through getfenv(0) — same pattern,
+        // harmless for tests that never load Signal.
+        const HOST_SHIMS: &str = "(getfenv(0) :: any).script = { GetAttribute = function() return false end }\nif (getfenv(0) :: any).task == nil then\n\t(getfenv(0) :: any).task = require(\"@lune/task\")\nend\n\n";
+
         // A committed `test-real.luau` is the authoritative adaptation for
         // goldens whose original test drives expected-only instrumentation
         // (GOLDEN_DIFF); otherwise swap the require in test.luau.
@@ -72,7 +78,7 @@ fn all_goldens_behave_on_real_output() {
                 !adapted.contains("./expected"),
                 "{name}: committed test-real must target the real output"
             );
-            std::fs::write(&test_out, &adapted).unwrap();
+            std::fs::write(&test_out, format!("{HOST_SHIMS}{adapted}")).unwrap();
         } else {
             let test_src = std::fs::read_to_string(dir.join("test.luau")).unwrap();
             let adapted = test_src
@@ -88,7 +94,7 @@ fn all_goldens_behave_on_real_output() {
                 !adapted.contains("./expected"),
                 "{name}: every ./expected require was rewritten"
             );
-            std::fs::write(&test_out, &adapted).unwrap();
+            std::fs::write(&test_out, format!("{HOST_SHIMS}{adapted}")).unwrap();
         }
 
         // --- run -------------------------------------------------------

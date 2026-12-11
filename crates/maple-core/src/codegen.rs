@@ -137,6 +137,8 @@ struct Features {
     schedules: Vec<(String, Vec<String>, Option<(String, String)>)>,
     startup_phases: Vec<String>,
     events: Vec<String>,
+    /// `signal Name(params)` declarations (D044), source order.
+    signals: Vec<String>,
     observers: usize,
     has_binding: bool,
     collection_tags: Vec<String>,
@@ -342,6 +344,7 @@ fn emit_parts(
         schedules: Vec::new(),
         startup_phases: Vec::new(),
         events: Vec::new(),
+        signals: Vec::new(),
         observers: 0,
         has_binding: false,
         collection_tags: Vec::new(),
@@ -512,6 +515,14 @@ fn emit_parts(
         if features.observers > 0 {
             let list: Vec<String> = (1..=features.observers).map(|i| format!("obs{i}")).collect();
             keys.push(format!("observers = {{ {} }}", list.join(", ")));
+        }
+        if !features.signals.is_empty() {
+            let list: Vec<String> = features
+                .signals
+                .iter()
+                .map(|n| format!("{n} = {n}"))
+                .collect();
+            keys.push(format!("signals = {{ {} }}", list.join(", ")));
         }
         // Introspection surfaces the behavioural tests drive (GOLDEN_DIFF):
         // per-site event cursors and the lifecycle listener tables.
@@ -747,6 +758,11 @@ fn scan(file: &ast::File, schedule: &[ScheduleStmt], src: &[&str], blocks: &mut 
                 DeclKind::Event { name, .. } => {
                     f.events.push(name.value.clone());
                     f.needs_eventstore = true;
+                }
+                DeclKind::Signal { name, .. } => {
+                    if !f.signals.contains(&name.value) {
+                        f.signals.push(name.value.clone());
+                    }
                 }
                 DeclKind::Relation { name, .. } => {
                     f.relations.push(name.value.clone());
@@ -1249,6 +1265,12 @@ fn prelude_groups(
     if f.needs_binding {
         groups.push(format!("local Binding = require(\"{}/binding\")", opts.runtime_prefix));
     }
+    if !f.signals.is_empty() {
+        groups.push(format!(
+            "local Signal = require(\"{}/Signal\")",
+            opts.runtime_prefix
+        ));
+    }
     groups.push("local Gen = {}".to_string());
     groups.push("function Gen.build(world: any, runService: any, opts: any?)".to_string());
     groups.push("opts = opts or {}".to_string());
@@ -1265,6 +1287,12 @@ fn prelude_groups(
         let names = chunk.join(", ");
         let values: Vec<String> = chunk.iter().map(|n| format!("opts.{n}")).collect();
         groups.push(format!("local {names} = {}", values.join(", ")));
+    }
+
+    // Signals (D044): one build-local instance per `signal` declaration,
+    // returned in the bundle so handlers and tests share it.
+    for name in &f.signals {
+        groups.push(format!("local {name} = Signal.new()"));
     }
 
     // Events store + declarations.

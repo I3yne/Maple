@@ -10,6 +10,7 @@ Regenerate after every new decision: `scripts/gen-round-summary.sh`.
 
 ### high
 
+- **D044 — Signals ship with Mint's Signal runtime and vendored SignalPlus (N9/O-20)** (no syntax change): `signal Name(params)` (already parsed, SPEC §16) now emits: a module-scope `local Signal = require("<runtime>/Signal")`, a build-local `local Name = Signal.new()` per declaration, and a bundle key `signals = { Name = Name }`; `Name:Fire(...)` / `Name:Connect(fn)` pass through unchanged (SPEC §7.4).
 - **D040 — Emitter line model: scaffolding placement, spill rules, source-map shape (2026-12-09, R1-M4)** (no syntax change): the emitter's line model (O-12), where generated scaffolding goes, and the source-map format.
 - **D035 — Query loop binding rule (O-21, run-verified against vendored jecs) (2026-12-09, R1-M0(c))** (no syntax change): the loop-variable rule written into SPEC §4.4: after `e`, one variable per data-carrying term in written order — required/read-only value components from the iteration slot; optional terms from a separate `world:get` (D011, not in the query); a wildcard pair binds the pair's **value** when the relation is declared valued and otherwise the **target** via `world:target(e, Rel)`.
 - **D025 — Sides of the `@world` and `@schedule` files (2026-12-10, B2)** (changes syntax): both files are inherently `@shared`: they must **not** carry a side marker (`MAPLE0508` if they do).

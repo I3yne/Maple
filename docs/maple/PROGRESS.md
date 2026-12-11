@@ -59,7 +59,19 @@
     range `mapTo`). `analyze::split_chunks` is now pub (shared with the
     check pass). New tests/commands.rs (5) — maple-cli 12/12; D043 +
     ROUND_SUMMARY 43 fresh.
-  - **Next:** full gate → commit+push → CI → M7 (signals N9/O-20).
+  - **M7 ✓ (uncommitted):** signals (N9/O-20, D044). `signal
+    Name(params)` emits a module-scope Signal require + build-local
+    `local Name = Signal.new()` + bundle `signals = { Name = Name }`;
+    `:Fire`/`:Connect` pass through. Runtime = Mint's `Signal.luau`
+    copied (O-19) with the require adapted to
+    `../../vendor/signalplus/source`; `runtime_assets` bundles 7 files
+    (Signal + SignalPlus bytes unchanged). Lune host shims for
+    `script`/`task` prepended to behavioural tests (Mint round15
+    getfenv pattern — vendored bytes stay pristine). New golden
+    **22-signal** (input/expected/test) — line check + behavioural
+    22/22 PASS; `maple check` severity parsing fixed (trim after `)`).
+    D044 + ROUND_SUMMARY 44 fresh.
+  - **Next:** full gate → commit+push → CI → M8 (Studio example).
   - ~~M0(a)~~ ✓ Mint-gate call removed from `scripts/check-all.sh` (it was
     already commented on main; the block + stale header are now gone),
     `scripts/check-mint.sh` added (opt-in), and the missing

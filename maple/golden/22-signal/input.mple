@@ -1,0 +1,10 @@
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+schedule Heartbeat { Update }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+signal Damage(amount: number)
+
+on Update()
+  Damage:Fire(7)
+end

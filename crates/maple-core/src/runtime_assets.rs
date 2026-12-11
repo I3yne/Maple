@@ -17,7 +17,13 @@ fn source(name: &str) -> Option<&'static str> {
         "maple/runtime/events.luau" => include_str!("../../../maple/runtime/events.luau"),
         "maple/runtime/binding.luau" => include_str!("../../../maple/runtime/binding.luau"),
         "maple/runtime/observer.luau" => include_str!("../../../maple/runtime/observer.luau"),
+        "maple/runtime/Signal.luau" => include_str!("../../../maple/runtime/Signal.luau"),
         "vendor/jecs/src/jecs.luau" => include_str!("../../../vendor/jecs/src/jecs.luau"),
+        // SignalPlus (I-06): Signal.luau requires it two levels up, the
+        // same shape as the repo (`vendor/signalplus/source/init.luau`).
+        "vendor/signalplus/source/init.luau" => {
+            include_str!("../../../vendor/signalplus/source/init.luau")
+        }
         _ => return None,
     })
 }
@@ -30,7 +36,9 @@ pub fn collect() -> Vec<(String, Vec<u8>)> {
         "maple/runtime/events.luau",
         "maple/runtime/binding.luau",
         "maple/runtime/observer.luau",
+        "maple/runtime/Signal.luau",
         "vendor/jecs/src/jecs.luau",
+        "vendor/signalplus/source/init.luau",
     ]
     .iter()
     .map(|name| {
@@ -63,20 +71,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bundles_five_files_in_layout_order() {
+    fn bundles_seven_files_in_layout_order() {
         let files = collect();
-        assert_eq!(files.len(), 5);
+        assert_eq!(files.len(), 7);
         assert_eq!(files[0].0, "maple/runtime/scheduler.luau");
-        assert_eq!(files[4].0, "vendor/jecs/src/jecs.luau");
-        // jecs bytes unchanged (D041: vendor bytes are unchanged).
-        let on_disk =
-            std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vendor/jecs/src/jecs.luau"))
-                .unwrap();
-        assert_eq!(files[4].1, on_disk);
+        assert_eq!(files[4].0, "maple/runtime/Signal.luau");
+        assert_eq!(files[5].0, "vendor/jecs/src/jecs.luau");
+        assert_eq!(files[6].0, "vendor/signalplus/source/init.luau");
+        // Vendored bytes unchanged (D041/D044: vendor bytes are unchanged).
+        let jecs = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../vendor/jecs/src/jecs.luau"
+        ))
+        .unwrap();
+        assert_eq!(files[5].1, jecs);
+        let signalplus = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../vendor/signalplus/source/init.luau"
+        ))
+        .unwrap();
+        assert_eq!(files[6].1, signalplus);
         // The runtime's own jecs require must resolve from `maple/runtime/`
-        // inside the output (two levels up = output root).
+        // inside the output (two levels up = output root); Signal.luau's
+        // SignalPlus require follows the same shape (D044).
         let binding = String::from_utf8(files[2].1.clone()).unwrap();
         assert!(binding.contains("require(\"../../vendor/jecs/src/jecs\")"));
+        let signal = String::from_utf8(files[4].1.clone()).unwrap();
+        assert!(signal.contains("require(\"../../vendor/signalplus/source\")"));
     }
 
     #[test]
@@ -84,9 +105,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("maple-assets-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let n = write_runtime_assets(&dir).unwrap();
-        assert_eq!(n, 5);
+        assert_eq!(n, 7);
         assert!(dir.join("maple/runtime/scheduler.luau").is_file());
+        assert!(dir.join("maple/runtime/Signal.luau").is_file());
         assert!(dir.join("vendor/jecs/src/jecs.luau").is_file());
+        assert!(dir.join("vendor/signalplus/source/init.luau").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

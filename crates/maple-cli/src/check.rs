@@ -136,7 +136,8 @@ fn generated_check(input: &Path, source: &str) -> Result<(usize, usize), String>
         if !head.ends_with("gen.luau") {
             continue;
         }
-        let tail = raw[open + close + 1..].trim_start_matches("): ");
+        // `raw[open+close+1..]` starts right after `)`, i.e. `": Severity: …"`.
+        let tail = raw[open + close + 1..].trim_start_matches(':').trim();
         let (severity, message) = tail
             .split_once(':')
             .map(|(s, m)| (s.trim(), m.trim()))

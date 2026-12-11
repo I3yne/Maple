@@ -71,7 +71,19 @@
     **22-signal** (input/expected/test) — line check + behavioural
     22/22 PASS; `maple check` severity parsing fixed (trim after `)`).
     D044 + ROUND_SUMMARY 44 fresh.
-  - **Next:** full gate → commit+push → CI → M8 (Studio example).
+  - **M8 ✓ (uncommitted):** `examples/first-game/` — movers, hostile +
+    health, `on add` hook, two observes, `event Damaged`, Heartbeat +
+    PreRender schedule, `@collection` (plain + renamed `EnemyNPC`),
+    `@linked Part`, `Startup` hook — check + build green through the
+    real CLI (`maple check` 0 errors, `maple build` full D042 layout).
+    `default.project.json` (Rojo) + `runner.client.luau` entry +
+    `docs/maple/STUDIO_CHECK.md` (S1–S7, every Studio-only item marked
+    "not verified here", report template). Three codegen fixes
+    (D045): renamed `@collection` binds the Roblox tag name; observe
+    statement bodies span their source lines (no duplicate out-of-
+    closure code); decl-only projects still open `Gen.build`.
+    Gate test `studio_example_builds` (maple-cli 13/13). out/ ignored.
+  - **Next:** full gate → commit+push → CI → M9 (docs/closeout).
   - ~~M0(a)~~ ✓ Mint-gate call removed from `scripts/check-all.sh` (it was
     already commented on main; the block + stale header are now gone),
     `scripts/check-mint.sh` added (opt-in), and the missing

@@ -141,7 +141,8 @@ struct Features {
     signals: Vec<String>,
     observers: usize,
     has_binding: bool,
-    collection_tags: Vec<String>,
+    /// (Roblox tag name, Maple component name) — SPEC §8.2's renamed form.
+    collection_tags: Vec<(String, String)>,
     linked: Vec<(String, String)>, // (attr target, component)
     lifecycle_construct: bool,
     lifecycle_destroy: bool,
@@ -417,6 +418,7 @@ fn emit_parts(
         cursor += 1;
     }
     let mut prefix = String::new();
+    let mut prelude_leftover: Vec<String> = Vec::new();
     if group_index < groups.len() {
         let rest = groups[group_index..].join("; ");
         if first_block <= n {
@@ -424,6 +426,12 @@ fn emit_parts(
             // open line (D040). `--!strict` cannot `;`-share a line, so it
             // is dropped only when it would be part of this merge.
             prefix = rest.trim_start_matches("--!strict; ").to_string();
+        } else {
+            // No blocks at all (a decl-only project): the remaining
+            // groups become generated lines before the postlude instead
+            // of being dropped — otherwise `Gen.build` never opens and
+            // the output ends with a stray `end`.
+            prelude_leftover = groups[group_index..].to_vec();
         }
     }
 
@@ -561,6 +569,10 @@ fn emit_parts(
     post.push("return Gen".to_string());
     let mut at = (last_line + 1).max(1);
     let mut overwritten_tail: Vec<String> = Vec::new();
+    for text in prelude_leftover {
+        write_line(&mut out, at, &text);
+        at += 1;
+    }
     for text in post {
         if at <= n && !src_lines[at - 1].trim().is_empty() {
             overwritten_tail.push(src_lines[at - 1].to_string());
@@ -778,15 +790,24 @@ fn scan(file: &ast::File, schedule: &[ScheduleStmt], src: &[&str], blocks: &mut 
                     "collection" => {
                         f.has_binding = true;
                         f.needs_binding = true;
-                        // `@collection tag X` — the tag name is the last ident.
-                        if let Some(last) = a.args.last() {
-                            if let ast::AttrArg::Ident(n) = last {
-                                f.collection_tags.push(n.value.clone());
-                            }
-                        }
+                        // SPEC §8.2: `@collection tag X` binds Roblox tag X;
+                        // `@collection("EnemyNPC") tag Enemy` binds the
+                        // explicit Roblox tag to the Maple component Enemy.
                         if let DeclKind::Tag { name } = &d.kind {
-                            if f.collection_tags.last().map(|s| s.as_str()) != Some(name.value.as_str()) {
-                                f.collection_tags.push(name.value.clone());
+                            let roblox = a
+                                .args
+                                .iter()
+                                .find_map(|arg| match arg {
+                                    // The string token keeps its quotes.
+                                    ast::AttrArg::Str(s) => {
+                                        Some(s.value.trim_matches('"').to_string())
+                                    }
+                                    _ => None,
+                                })
+                                .unwrap_or_else(|| name.value.clone());
+                            let entry = (roblox, name.value.clone());
+                            if !f.collection_tags.contains(&entry) {
+                                f.collection_tags.push(entry);
                             }
                         }
                     }
@@ -1391,7 +1412,7 @@ fn prelude_groups(
         let tags: Vec<String> = f
             .collection_tags
             .iter()
-            .map(|t| format!("binding:bindTag(\"{t}\", opts.{t})"))
+            .map(|(roblox, maple)| format!("binding:bindTag(\"{roblox}\", opts.{maple})"))
             .collect();
         groups.push(format!(
             "local binding = Binding.new(world, opts.collectionService, {{}}); {}",
@@ -2383,10 +2404,11 @@ impl<'a> Emitter<'a> {
             .map(|p| format!("{p}: any"))
             .unwrap_or_else(|| "e: any".to_string());
         let body_text = body_lines(&body, &self.src);
-        let mut tail: Vec<String> = Vec::new();
-        if !excluded.is_empty() {
-            tail.push(format!("excluded = {{ {} }},", excluded.join(", ")));
-        }
+        let excluded_entry = if excluded.is_empty() {
+            String::new()
+        } else {
+            format!("excluded = {{ {} }}, ", excluded.join(", "))
+        };
         let head = |prefix: &str, binds: &[String], body_text: &[String], sig: &str| -> String {
             let mut text = format!("{prefix} = function({sig})");
             if !binds.is_empty() {
@@ -2398,28 +2420,61 @@ impl<'a> Emitter<'a> {
             text.push_str(" end");
             text
         };
-        let on_enter = if enter {
-            format!("{},", head("onEnter", &binds, &body_text, &sig))
-        } else {
-            "onEnter = function() end,".to_string()
-        };
-        let on_leave = if !enter {
-            head("onLeave", &binds, &body_text, &sig)
-        } else {
-            "onLeave = function() end".to_string()
-        };
-        tail.push(on_enter);
-        tail.push(format!("{on_leave} }})"));
-        // Table entries: join with spaces when a free line is missing
-        // (never `; ` inside a table constructor).
-        self.write_joined(line, &open, &tail, " ")?;
-        // The source `end` has no counterpart once the statement fits on
-        // fewer lines; clear it (keyword-only lines are unchecked).
-        if block.close > line
-            && self.out.get(block.close - 1).map(|s| s.trim()) == Some("end")
-        {
-            write_line(self.out, block.close, "");
+        if body_text.is_empty() {
+            // Comment-only / empty body (golden19): everything fits the
+            // one-line table shape.
+            let mut tail: Vec<String> = Vec::new();
+            if !excluded.is_empty() {
+                tail.push(format!("excluded = {{ {} }},", excluded.join(", ")));
+            }
+            let on_enter = if enter {
+                format!("{},", head("onEnter", &binds, &body_text, &sig))
+            } else {
+                "onEnter = function() end,".to_string()
+            };
+            let on_leave = if !enter {
+                head("onLeave", &binds, &body_text, &sig)
+            } else {
+                "onLeave = function() end".to_string()
+            };
+            tail.push(on_enter);
+            tail.push(format!("{on_leave} }})"));
+            // Table entries: join with spaces when a free line is missing
+            // (never `; ` inside a table constructor).
+            self.write_joined(line, &open, &tail, " ")?;
+            // The source `end` has no counterpart once the statement fits
+            // on fewer lines; clear it (keyword-only lines are unchecked).
+            if block.close > line
+                && self.out.get(block.close - 1).map(|s| s.trim()) == Some("end")
+            {
+                write_line(self.out, block.close, "");
+            }
+            return Ok(());
         }
+        // Statement body: span the closure across the source lines — the
+        // open line carries the head + param binds, the statements stay on
+        // their own lines (rewritten in place), and the source `end` line
+        // carries the close. Joining the statements into the open line
+        // would leave them duplicated (and out of scope) below.
+        let open_line = if enter {
+            format!(
+                "{open} {excluded_entry}onEnter = function({sig}) {}",
+                binds.join("; ")
+            )
+        } else {
+            format!(
+                "{open} {excluded_entry}onEnter = function() end, onLeave = function({sig}) {}",
+                binds.join("; ")
+            )
+        };
+        write_line(self.out, line, &open_line);
+        self.emit_items(&body)?;
+        let close = if enter {
+            "end, onLeave = function() end })".to_string()
+        } else {
+            "end })".to_string()
+        };
+        write_line(self.out, block.close, &close);
         Ok(())
     }
 }

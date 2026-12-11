@@ -125,6 +125,35 @@ fn check_reports_maple_errors() {
     assert!(text.contains("MAPLE0501"), "reports the code: {text}");
 }
 
+/// R1-M8: the Studio example must compile with the real `maple build`.
+#[test]
+fn studio_example_builds() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/first-game/main.mple");
+    assert!(example.is_file(), "example input present: {:?}", example);
+    let out = temp_dir("example");
+    let build = maple()
+        .args(["build"])
+        .arg(&example)
+        .args(["-o"])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "example build: {}{}",
+        String::from_utf8_lossy(&build.stdout),
+        String::from_utf8_lossy(&build.stderr)
+    );
+    // D042 layout + the renamed Roblox tag from SPEC §8.2.
+    assert!(out.join("maple/gen.luau").is_file());
+    assert!(out.join("maple/boot-client.luau").is_file());
+    let gen_src = std::fs::read_to_string(out.join("maple/gen.luau")).unwrap();
+    assert!(gen_src.contains("bindTag(\"EnemyNPC\", opts.Enemy)"), "renamed @collection");
+    assert!(gen_src.contains("sched:registerStartup(\"Startup\""), "startup hook");
+    assert!(gen_src.contains("sched:declareEvent(\"PreRender\""), "PreRender schedule");
+}
+
 #[test]
 fn unknown_command_fails() {
     let out = maple().arg("frobnicate").output().unwrap();

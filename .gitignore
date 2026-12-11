@@ -12,3 +12,6 @@ gate.log
 /.cargo/
 /target/
 maple/codegen/real-output/
+
+# M8: example build output (regenerate with `maple build`)
+examples/*/out/

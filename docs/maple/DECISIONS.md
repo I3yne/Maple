@@ -718,3 +718,15 @@ the decision itself.
 - **How to overrule:** change the emit in `codegen.rs` (`prelude_groups` + the `signals` bundle key), the copied `maple/runtime/Signal.luau`, or the shim in `tests/codegen_behaviour.rs`; the golden pins the shape.
 - **importance:** high
 - **changes-syntax:** no
+
+## D045 — M8 example: `@collection` renamed tags bind the Roblox name; observe statement bodies span their source lines; decl-only projects still open `Gen.build`
+
+- **What:** Three codegen corrections surfaced by building `examples/first-game` with the real CLI:
+  1. **`@collection("EnemyNPC") tag Enemy`** now emits `binding:bindTag("EnemyNPC", opts.Enemy)` — the Roblox tag from the attribute's string argument, the Maple component from the tag declaration (SPEC §8.2). Before this, the scan dropped the string argument and bound the Maple name as the Roblox tag (`bindTag("Enemy", …)`), which would never match the tagged Part; the old last-ident logic could also push the same tag twice. `collection_tags` is now `Vec<(roblox_name, maple_name)>`.
+  2. **`observe` with a statement body** spans its closure across the source lines: the open line carries `Observer.new(…, onEnter = function(e) <binds>`, the body statements keep their own lines (rewritten in place), and the source `end` line carries `end, onLeave = function() end })`. Previously the body statements were joined into the open line *and* left in place — duplicated code that sat outside the closure (comment-only bodies like golden 19 were unaffected, which is why M5 passed).
+  3. **A project with no blocks** (decl-only input) dropped the remaining prelude groups — `local Gen = {}` / `function Gen.build` never opened, leaving a stray `end` that luau-lsp rejected. The leftovers now become generated lines before the postlude (past-source lines are generated under D040 anyway).
+- **Why:** each is a conformance fix against an existing SPEC/CODEGEN_NOTES rule (§8.2, the line model, D040), discovered only when a real multi-feature project (the M8 example) ran through `maple build` + `maple check`.
+- **Alternatives:** (a) keep the one-line observe join and forbid statement bodies — rejected: the draft allows arbitrary bodies; (b) special-case `@collection` renames in the analyzer instead of codegen — rejected: the binding is a codegen fact; (c) reject decl-only inputs — rejected: goldens like a bare registry compile, and `maple init` scaffolds are legal projects.
+- **How to overrule:** revert the three sites in `codegen.rs` (`collection_tags` scan + emit, `emit_observe`, the `prelude_leftover` branch); `examples/first-game` + `tests/commands.rs::studio_example_builds` pin them.
+- **importance:** medium
+- **changes-syntax:** no

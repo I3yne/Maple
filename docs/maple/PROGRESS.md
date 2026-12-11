@@ -113,8 +113,12 @@
   vendors borsh/bytes/cfg_aliases — without it `--locked` fails and
   non-locked cargo prunes Cargo.lock; always `--locked`).
   `cargo test --workspace --locked` 128/0.
-- **Next:** R1b-M3 commit + push both branches + full gate evidence, then
-  M4 generated reading list -> M5
+- **R1b-M4 DONE (generated reading list):** ROUND_SUMMARY reading-list
+  item 6 is now derived from DECISIONS data (`importance: high` OR
+  `changes-syntax: yes`, ascending) by `gen-round-summary.sh` — the old
+  hand list was stale (missed D048–D052); 21 ids now, D053, `--check`
+  still gates it (selftest-round-summary PASS).
+- **Next:** R1b-M5 closeout -> M5
   closeout + `ROUND1B_REPORT.md` (REPORT_FORMAT, <= 60 lines, no offer
   to continue). Push every milestone to both branches; CI per job of
   the final head (O-24).

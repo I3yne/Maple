@@ -27,6 +27,7 @@ Regenerate after every new decision: `scripts/gen-round-summary.sh`.
 
 ### medium
 
+- **D053 — Reading-list decision ids are generated from importance + changes-syntax, not hand-maintained** (no syntax change): `scripts/gen-round-summary.sh` now fills the reading list's decision enumeration (ROUND_SUMMARY item 6) from `DECISIONS.md` itself: every id with `importance: high` **or** `changes-syntax: yes`, ascending.
 - **D051 — Rojo tool lookup in tests follows the D046 order under `MAPLE_ROJO`** (no syntax change): The `rojo build` leg of `tests/roblox_target.rs` looks the tool up as `$MAPLE_ROJO`, then `PATH`, then `docs/MINT/tools/rojo` — the D046 order and policy verbatim (loud `SKIP-NOTE` naming the flag by default, hard failure under `MAPLE_REQUIRE_TOOLS=1`, which the gate sets).
 - **D047 — Gate hardening: --locked cargo, stated+checked tool versions, post-gate tracked-tree cleanliness** (no syntax change): Three additions to `scripts/check-all.sh`, each with a mutation selftest: (1) `cargo build`/`cargo test` now run with **`--locked`** (and `selftest-cargo-gate.sh` mirrors the flag on this workspace), so a stale `Cargo.lock` fails the gate instead of being silently rewritten — the other half of the owner's dirty-` M Cargo.lock` evidence; the lock is committed up to date (the owner's cargo 1.100.0 resolution, `d04401c`).
 - **D046 — External-tool lookup in tests: env var, then PATH, then local paths; skip with a loud note unless MAPLE_REQUIRE_TOOLS=1** (no syntax change): Fixes the root cause of the Round 1 owner gate failure (`emit_all_goldens_and_check_lines` panicked on a hardcoded `root.join("docs/MINT/tools/lune")` while the owner's lune 0.11.1 lives on PATH via `~/.rokit`).
@@ -85,9 +86,10 @@ Full what / why / alternatives / how-to-overrule: `docs/maple/DECISIONS.md` (one
    every error the compiler must produce. *Effort:* short.
 5. **`docs/maple/GOLDEN_COVERAGE.md`** — *why:* which golden proves which
    feature; M5 acceptance runs them on real compiler output. *Effort:* short.
-6. **This file's `high` decisions** (D008, D012, D018, D020, D021, D024,
-   D025, D038, D039, D044) — *why:* the syntax-shaping calls, each with
-   alternatives and an overrule path in `DECISIONS.md`. *Effort:* medium.
+6. **This file's high / syntax-changing decisions** (D006, D008, D010, D012, D013, D016, D018, D020, D021, D024, D025, D026, D027, D028, D035, D040, D044, D048, D049, D050, D052) — *why:*
+   every decision marked `importance: high` or `changes-syntax: yes`, each
+   with alternatives and an overrule path in `DECISIONS.md` (list generated
+   from those fields, D053). *Effort:* medium.
 7. **`docs/maple/OWNER_CHECKS.md` R1-01…R1-05** — *why:* what only you can
    run (gate, Studio example, readable-output review). *Effort:* short.
 8. **`docs/maple/GOLDEN_DIFF.md`** — *why:* every expected-vs-real

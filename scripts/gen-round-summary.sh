@@ -7,8 +7,9 @@
 #                                         mentions a decision id that does not
 #                                         exist, or gives a wrong title
 #
-# The reading list at the bottom is authored here (it is not derivable from
-# DECISIONS.md); edit this script to change it, then regenerate.
+# The reading list's decision ids are GENERATED from DECISIONS.md
+# (importance + changes-syntax, R1b-M4/D053); the file-pointer items are
+# authored here — edit this script to change them, then regenerate.
 set -uo pipefail
 # MAPLE_ROOT override lets the mutation self-test run against a temp copy.
 ROOT=${MAPLE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
@@ -20,6 +21,8 @@ CHECK = "--check" in sys.argv[1:]
 DECISIONS = pathlib.Path("docs/maple/DECISIONS.md")
 SUMMARY = pathlib.Path("docs/maple/ROUND_SUMMARY.md")
 
+# {reading_ids} is filled from parse_decisions(): every id whose
+# importance is high OR changes-syntax is yes, ascending (D053).
 READING_LIST = """\
 ## Reading list (Round 1 — ordered, first what most affects the compiler)
 
@@ -35,9 +38,10 @@ READING_LIST = """\
    every error the compiler must produce. *Effort:* short.
 5. **`docs/maple/GOLDEN_COVERAGE.md`** — *why:* which golden proves which
    feature; M5 acceptance runs them on real compiler output. *Effort:* short.
-6. **This file's `high` decisions** (D008, D012, D018, D020, D021, D024,
-   D025, D038, D039, D044) — *why:* the syntax-shaping calls, each with
-   alternatives and an overrule path in `DECISIONS.md`. *Effort:* medium.
+6. **This file's high / syntax-changing decisions** ({reading_ids}) — *why:*
+   every decision marked `importance: high` or `changes-syntax: yes`, each
+   with alternatives and an overrule path in `DECISIONS.md` (list generated
+   from those fields, D053). *Effort:* medium.
 7. **`docs/maple/OWNER_CHECKS.md` R1-01…R1-05** — *why:* what only you can
    run (gate, Studio example, readable-output review). *Effort:* short.
 8. **`docs/maple/GOLDEN_DIFF.md`** — *why:* every expected-vs-real
@@ -110,7 +114,13 @@ def render(entries):
     lines.append("Full what / why / alternatives / how-to-overrule: "
                  "`docs/maple/DECISIONS.md` (one section per id).")
     lines.append("")
-    lines.append(READING_LIST)
+    # R1b-M4 (D053): the reading list's decision ids come from the data —
+    # importance=high OR changes-syntax=yes — never hand-maintained.
+    reading_ids = ", ".join(
+        e["id"] for e in sorted(entries, key=lambda e: int(e["id"][1:]))
+        if e["importance"] == "high" or e["syntax"] == "yes"
+    )
+    lines.append(READING_LIST.replace("{reading_ids}", reading_ids))
     return "\n".join(lines).rstrip("\n") + "\n"
 
 def check(committed: str, entries):

@@ -793,3 +793,12 @@ the decision itself.
 - **How to overrule:** edit `scripts/selftest-typecheck.sh` (scope, exclusions, key format) and/or regenerate `docs/maple/typecheck-allowlist.txt` with `--update`; TYPECHECK.md must be updated in the same change (the gate's classification table is the contract).
 - **importance:** high
 - **changes-syntax:** no
+
+## D053 — Reading-list decision ids are generated from importance + changes-syntax, not hand-maintained
+
+- **What:** `scripts/gen-round-summary.sh` now fills the reading list's decision enumeration (ROUND_SUMMARY item 6) from `DECISIONS.md` itself: every id with `importance: high` **or** `changes-syntax: yes`, ascending. The hand-written list (D008…D044, ten ids) was already stale — it missed D048–D052 — which is exactly the failure mode this removes; the same generated value feeds `--check`, so a decision added without regenerating still fails the gate.
+- **Why:** M4 requires the reading list to come from the DECISIONS data instead of by hand while keeping the gate check; `parse_decisions()` already extracted both fields for the ranked section, so the enumeration is pure derivation. Rule choice (high ∪ syntax-changing): the ranked section already shows importance tiers, and `changes-syntax: no` high decisions (the majority) are the ones an owner must read before touching behaviour; syntax-changing medium/low decisions change what code looks like and belong in the same skim.
+- **Alternatives:** (a) only `importance: high` — rejected: drops syntax-changing mediums (e.g. flag renames) the plan explicitly asks for; (b) only `changes-syntax: yes` — rejected: drops behaviour-shaping high calls; (c) keep authoring by hand — rejected: proven stale; (d) sort newest-first like the ranked section — rejected: reading order follows decision chronology.
+- **How to overrule:** change the predicate/order in `render()` (the `reading_ids` comprehension) and regenerate; `selftest-round-summary.sh` pins that a stale summary fails.
+- **importance:** medium
+- **changes-syntax:** no

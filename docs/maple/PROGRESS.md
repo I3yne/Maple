@@ -118,7 +118,12 @@
   `changes-syntax: yes`, ascending) by `gen-round-summary.sh` — the old
   hand list was stale (missed D048–D052); 21 ids now, D053, `--check`
   still gates it (selftest-round-summary PASS).
-- **Next:** R1b-M5 closeout -> M5
+- **R1b-M5 IN PROGRESS (closeout):** OWNER_CHECKS R1-02 replaced by the
+  shorter M2 list (S1–S6, build gate-verified); final gate + report
+  pending. **Next:** final gate at final head (record wall time), write
+  `docs/maple/reports/ROUND1B_REPORT.md` per REPORT_FORMAT (<=60 lines,
+  no offer to continue), push both branches, report real CI per job of
+  the final head (O-24).
   closeout + `ROUND1B_REPORT.md` (REPORT_FORMAT, <= 60 lines, no offer
   to continue). Push every milestone to both branches; CI per job of
   the final head (O-24).

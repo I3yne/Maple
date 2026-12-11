@@ -63,10 +63,12 @@ the gate. No Roblox Studio check is needed for this round (ROUND0B_PLAN §6).
   and `git status --short`; report exit code, time taken, failures.
   (Head of this round: see `PROGRESS.md` — the gate has been run green
   at every milestone; re-run it on the final head.)
-- [ ] **R1-02** Build the example (`maple build examples/first-game/main.mple
-  -o examples/first-game/out`) and open it in Roblox Studio following
-  `docs/maple/STUDIO_CHECK.md`; report each step S1–S7 as
-  `ID: pass/fail/partial` with the real output text.
+- [ ] **R1-02** *(replaced for M2 — shorter list)* Open the already-built
+  example in Roblox Studio per `docs/maple/STUDIO_CHECK.md` and report each
+  step **S1–S6** as `S#: pass/fail` with the real output text (expected S5
+  line: `hostile entered:100`). The build, `rojo build`, and the
+  fake-DataModel boot are gate-verified (R1-01 log) — no build commands to
+  re-run.
 - [ ] **R1-03** Read three compiled outputs (the example's query loop, hooks,
   schedule) next to their `.mple` source: is the Luau readable? Are line
   numbers in a Studio error message the same as in your `.mple` file?

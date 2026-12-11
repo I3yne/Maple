@@ -13,6 +13,12 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT" || exit 1
+# D046: pick up the sandbox tools dir when present (the owner's machine
+# has the tools on PATH via rokit; guarded so a missing dir is a no-op).
+if [ -f docs/MINT/tools/env.sh ]; then
+  # shellcheck disable=SC1091
+  source docs/MINT/tools/env.sh
+fi
 OUT=/tmp/owner_report.txt
 RUN_GATE=1
 [ "${1:-}" = "--no-gate" ] && RUN_GATE=0

@@ -39,12 +39,23 @@
     round-summary 47 fresh, all 11 selftests PASS); EXIT=1 only from the
     new clean-tree check seeing these uncommitted fixes (correct
     behaviour). Wall ~17 s (warm `/tmp/mint-target`).
-- **Next:** commit the fixes -> full gate to EXIT=0 on the clean tree ->
-  save the log under `docs/maple/reports/` -> push `arena/...` ->
-  fast-forward push `round1-compiler` -> watch CI per job (R1b-M0) ->
-  R1b-M1 Roblox target (O-23) -> M2 example/Studio steps -> M3 type
-  check -> M4 generated reading list -> M5 closeout + `ROUND1B_REPORT.md`
-  (REPORT_FORMAT, <= 60 lines, no offer to continue).
+- **R1b-M0 DONE (branch + CI hygiene, O-24):** gate fixes committed
+  (`eb56fd3`, `eaaad73`), full gate **EXIT=0** at `eaaad73` (log:
+  `docs/maple/reports/ROUND1B_gate_eaaad73.log`, 122 tests / 0 failing,
+  9 s warm), pushed to `arena/d24c9428-maple` (`c5c67db` incl. the log)
+  and fast-forwarded to `round1-compiler` (`8ff2a23..c5c67db`, PR #2
+  follows the real head). **Real CI at `c5c67db` — 6/6 pass:** Maple
+  gate 50s, Rust ubuntu 13m24s, Rust windows 9m8s, Catalog and
+  extension 10s, Docs site 11m23s, Zed extension 1m53s
+  (run 48791788988). The Rust jobs are green with no Lune installed —
+  D046 skip policy proven in CI.
+- **Next:** R1b-M1 Roblox target (O-23: default build = Roblox instance
+  requires copied from Mint with evidence; `--target lune` for
+  goldens/gate/headless; fake-instance-tree Lune test + `rojo build` +
+  no-file-path-require check in the gate) -> M2 example/Studio steps ->
+  M3 type check -> M4 generated reading list -> M5 closeout +
+  `ROUND1B_REPORT.md` (REPORT_FORMAT, <= 60 lines, no offer to continue).
+  Push every milestone to both branches; CI per job of the final head.
 - **Owner may type "continue" at any point; resume from this block.**
 
 ### Round 0b history (previous round, complete)

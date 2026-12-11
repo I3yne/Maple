@@ -95,6 +95,7 @@ name = "maple-cli"
 version = "0.1.0"
 dependencies = [
  "maple-core",
+ "serde_json",
 ]
 
 [[package]]

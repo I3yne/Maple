@@ -54,7 +54,8 @@
   tests / 0 failing, 11 selftests PASS, line-correspondence **44
   goldens** = 22 Lune + 22 Roblox, clean tree, wall 9.5 s warm);
   log committed `dff9181`, pushed to both branches (ff verified),
-  PR #2 head follows. (CI at `64cc10f` was 6/6 — run 48791913038.)
+  PR #2 head follows. (CI at `64cc10f` was 6/6 — run 48794352679;
+  CI at `dff9181` = run 48804191105, in_progress at M2 time.)
   - **D048** `maple build` default = **roblox**: `EmitOptions.target`
     (struct `Default` stays Lune), `rojo`/`out_dir`/`errors`,
     `opts.require()` instance chains via new `crates/maple-core/src/rojo.rs`

@@ -38,8 +38,10 @@ if (cd "$WORK" && cargo test --workspace --lib --bins --tests --no-fail-fast --q
 fi
 echo "selftest-cargo-gate: broken workspace rejected OK"
 
-cargo test --workspace --lib --bins --tests --no-fail-fast --quiet >/dev/null 2>&1 || {
-  echo "selftest-cargo-gate: FAIL (this workspace should pass)" >&2
+# D047: mirror the gate's flags (--locked) so a stale Cargo.lock fails
+# here too. No --locked above: the throwaway workspace has no lockfile.
+cargo test --workspace --lib --bins --tests --no-fail-fast --locked --quiet >/dev/null 2>&1 || {
+  echo "selftest-cargo-gate: FAIL (this workspace should pass; run plain cargo test for the real error)" >&2
   exit 1
 }
 echo "selftest-cargo-gate: real workspace passes OK"

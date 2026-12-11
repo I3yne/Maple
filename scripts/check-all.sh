@@ -9,8 +9,17 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 status=0
 
+# D046: inside the gate a missing external tool is a FAILURE, never a
+# skip. Plain `cargo test` (CI rust jobs) leaves the flag unset and the
+# lune-dependent tests skip with a loud note instead.
+export MAPLE_REQUIRE_TOOLS=1
+
 echo
 echo "== Maple checks =="
+
+# D047: state and check the tool versions the gate is about to use
+# (pins read from docs/MINT/scripts/setup-tools.sh).
+bash scripts/check-versions.sh || status=$?
 
 # M3: golden tests (Lune). Each maple/golden/<nn>-<name>/ has test.luau.
 if compgen -G "maple/golden/*/test.luau" > /dev/null; then
@@ -89,8 +98,8 @@ offline = true
 VENDORCFG
       echo "created .cargo/config.toml (offline vendor -> docs/MINT/.cargo/vendor)"
     fi
-    cargo build --workspace || status=$?
-    cargo test --workspace --lib --bins --tests --no-fail-fast || status=$?
+    cargo build --workspace --locked || status=$?
+    cargo test --workspace --lib --bins --tests --no-fail-fast --locked || status=$?
   else
     echo "FAIL: cargo not found; rust workspace cannot build" >&2
     status=1
@@ -111,6 +120,11 @@ if compgen -G "scripts/*selftest*" > /dev/null; then
     bash "$s" || status=$?
   done
 fi
+
+# D047: the gate itself must leave the tracked tree clean — a check that
+# mutated a tracked file (or a stale Cargo.lock) fails here.
+echo "-- tracked tree clean after gate --"
+bash scripts/check-clean-tree.sh || status=$?
 
 echo
 echo "GATE EXIT=$status"

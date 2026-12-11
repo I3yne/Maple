@@ -1,225 +1,51 @@
 # Maple progress
 
-## Resume point (Round 1: the compiler)
+## Resume point (Round 1b: make Round 1 reachable — CI, Roblox target, honest reports)
 
-- **Branch:** `round1-compiler` (from latest main `63f7909`, the merged PR #1).
-  New PR opened early; not merged; `main` untouched. NOTE: this clone is
-  **shallow** (history cut at the merge — Round 0 intermediate commits are not
-  local; fetch/unshallow from GitHub if history is needed).
-- **Plan:** `docs/maple/ROUND1_PLAN.md` (read); `ROUND0_INPUTS.md` §8+§9
-  present (O-12..O-22, F-03, F-04); `AGENT_WORKFLOW.md` read. Rules: ROUND0_PLAN
-  §4 except where ROUND1_PLAN §3 changes it; F-03 = trust only DECISIONS.md +
-  SPEC.md (my Round 0b chat table was wrong).
-- **Current milestone:** R1-M4 codegen (M0–M3 complete; commits `4bc9026`,
-  `ba54ac2`, `30a12f1`, `70f3f27`, `55767ba`, `8ff2a23` on `round1-compiler`,
-  PR #2; this checkout carries the round-1 history merged onto the Arena
-  branch — work continues here, push only to `arena/d24c9428-maple`).
-  - **M4 status (uncommitted):** line-model emitter (D040) —
-    `parse_project`/`emit_project` in document coordinates,
-    `maple_only_lines`, prelude packing (stops at real code; merges onto
-    the first block open line when free lines run out; D040 demo = a file
-    with no leading comments, test `codegen_build.rs`),
-    `;`-join/spill rules, MAPLE0103 guard; registry module (golden13
-    shape), per-side boots (D042), `runtime_assets.rs` (D041),
-    `sourcemap.rs` (D040 map shape). `tests/codegen_goldens.rs` emits all
-    21 goldens to `maple/codegen/real-output/` and runs
-    `lune run line-correspondence-real.lua` (21× ok + mutation self-test
-    ok). Semantic fixes from eyeballing real output: free-name scope
-    chains (single-visit collect/scan), registry `opts.X` locals, `+` =
-    optional in the parser (O-14a), `local x = @cached query`,
-    atomic write fits, observe first-param signature + space joins,
-    colon method rewrites (`world:set`, `despawn`→`delete`),
-    entity-span clearing, hook head component split, exclusive relation
-    `world:add(R, jecs.Exclusive)` (r7), loop vars registered for
-    rewrites. `luau-lsp analyze`: 0 syntax errors across all 21 outputs.
-  - **M5 ✓ (uncommitted):** `tests/codegen_behaviour.rs` compiles all 21
-    goldens with the real compiler and runs their behavioural tests
-    against that output — **21/21 PASS** (13 with a require-swap of the
-    original `test.luau`, 8 with committed `test-real.luau` adaptations
-    for expected-only instrumentation, see `docs/maple/GOLDEN_DIFF.md`).
-    Codegen gaps found and fixed en route: implicit
-    `declareEvent("Heartbeat", {phases})` for `on <Phase>` without a
-    schedule, client-side default for client-only Q15 events, jecs require
-    path derived from `runtime_prefix` (D041/D042 layouts),
-    `sched:setFixed(phase, opts.fixedStep or <dt>, …)` from the parsed
-    `Phase { dt = … }` (input 07 corrected to the SPEC §6.2 form — class
-    G), `Gen.emit<E>` helpers, `Gen.exclusiveTerm()`, destroy listeners
-    before `world:delete` (D022), bundle surfaces `cursors` +
-    `lifecycle` (introspection for the adapted tests). Line check stays
-    21/21 + mutation self-test ok; `luau-lsp analyze`: 0 syntax errors.
-    GOLDEN_DIFF.md written (classes A–K, per-golden verdicts).
-  - **M6 ✓ (uncommitted):** CLI commands `build` / `check` / `init` /
-    `map` / `explain` (D043: doctor/watch cut per the plan's cut order).
-    `build` writes the D042 layout (gen + map + registry + boots +
-    runtime + vendor); `check` = one cross-chunk analyze pass +
-    `luau-lsp analyze` on the emitted gen with O-12 line mapping (Q13),
-    skipped with a note when luau-lsp is absent (CI has none);
-    `init` scaffolds an `@schedule` + `on Update()` starter; `map`
-    resolves a generated line (identity + rewritten flag / generated
-    range `mapTo`). `analyze::split_chunks` is now pub (shared with the
-    check pass). New tests/commands.rs (5) — maple-cli 12/12; D043 +
-    ROUND_SUMMARY 43 fresh.
-  - **M7 ✓ (uncommitted):** signals (N9/O-20, D044). `signal
-    Name(params)` emits a module-scope Signal require + build-local
-    `local Name = Signal.new()` + bundle `signals = { Name = Name }`;
-    `:Fire`/`:Connect` pass through. Runtime = Mint's `Signal.luau`
-    copied (O-19) with the require adapted to
-    `../../vendor/signalplus/source`; `runtime_assets` bundles 7 files
-    (Signal + SignalPlus bytes unchanged). Lune host shims for
-    `script`/`task` prepended to behavioural tests (Mint round15
-    getfenv pattern — vendored bytes stay pristine). New golden
-    **22-signal** (input/expected/test) — line check + behavioural
-    22/22 PASS; `maple check` severity parsing fixed (trim after `)`).
-    D044 + ROUND_SUMMARY 44 fresh.
-  - **M8 ✓ (uncommitted):** `examples/first-game/` — movers, hostile +
-    health, `on add` hook, two observes, `event Damaged`, Heartbeat +
-    PreRender schedule, `@collection` (plain + renamed `EnemyNPC`),
-    `@linked Part`, `Startup` hook — check + build green through the
-    real CLI (`maple check` 0 errors, `maple build` full D042 layout).
-    `default.project.json` (Rojo) + `runner.client.luau` entry +
-    `docs/maple/STUDIO_CHECK.md` (S1–S7, every Studio-only item marked
-    "not verified here", report template). Three codegen fixes
-    (D045): renamed `@collection` binds the Roblox tag name; observe
-    statement bodies span their source lines (no duplicate out-of-
-    closure code); decl-only projects still open `Gen.build`.
-    Gate test `studio_example_builds` (maple-cli 13/13). out/ ignored.
-  - **M9 ✓ (uncommitted):** docs/closeout — root `README.md` (what
-    Maple is + how to build + CLI), `CODEGEN_NOTES.md` Round-1 addendum
-    (D040–D045), `OWNER_CHECKS.md` R1-01…R1-05, `BACKLOG.md` Mint-lint
-    classification (O-20/N8: 24 lints = 5 generic / 10 OOP-specific /
-    9 unknown, all replication) + signal rows closed + new deferred
-    rows (doctor/watch, instance-require target, observer merging),
-    `THIRD_PARTY_NOTICES.md` SignalPlus now-used + Mint Signal copy,
-    reading list extended (GOLDEN_DIFF, example + STUDIO_CHECK),
-    ROUND_SUMMARY regenerated (45, --check OK).
-  - **Round 1 complete pending final gate + push.**
-  - ~~M0(a)~~ ✓ Mint-gate call removed from `scripts/check-all.sh` (it was
-    already commented on main; the block + stale header are now gone),
-    `scripts/check-mint.sh` added (opt-in), and the missing
-    `maple/codegen/*.test.luau` gate section added (the O-12 sweep
-    `line-correspondence.test.luau` was orphaned — header promised a glob the
-    gate did not have; now runs, 21/21 ok).
-  - **Gate measured: EXIT=0 in 3s** (`/tmp/gate.log`: 21 golden + 4 runtime +
-    1 codegen + 2 selftests). Old gate time not re-measured (Mint gate
-    removed; Round 0b runs were minutes).
-  - Tools: fresh sandbox restored with `MINT_SANDBOX_OFFLINE=1
-    MINT_ALLOW_TOOL_FALLBACK=auto bash setup-tools.sh` (SETUP_EXIT=0; lune
-    0.10.5, luau-lsp 1.70.1, Rojo 7.7.0). `setup-zed-tools.sh` NOT needed
-    anymore for the Maple gate (Mint gate out).
-  - **M0(b) ✓** `scripts/gen-round-summary.sh` (python in sh, `--check` mode,
-    `MAPLE_ROOT` override for the selftest) generates `ROUND_SUMMARY.md` from
-    DECISIONS.md; every entry D001–D033 now carries `importance:` +
-    `changes-syntax:` (rubric in the DECISIONS preamble). Gate section
-    `round-summary freshness` + mutation self-test
-    `scripts/selftest-round-summary.sh` (unknown id / wrong title / stale
-    body all rejected; baseline passes). Gate: **EXIT=0, 3s**.
-  - **F-03 demonstration (old wrong file vs generated):** the old hand-written
-    summary said `D019 @schedule/@world attribute-only`, `D020 spawn()`,
-    `D028 type/let/array[T] type system` and listed a fake id `D019a`; the
-    generated file says `D019 Main.resource on an already-existing resource`,
-    `D020 Round 1 meaning of in <World>`, `D028 Startup file-list entries are
-    unique file stems` — matching DECISIONS.md exactly (gate-proven).
-  - **M0(c) part 1 — O-18 ✓** SPEC §8.2 rewritten (same-name Maple tag from
-    `@collection tag X`; untag removes the comp, entity survives; destroy
-    despawns via `Instance.Destroying` + `IsDescendantOf` check; unparent
-    changes nothing). Claims C27/C28 added (official docs fetched
-    2026-12-09). Decision **D034** (red-first: 5 failures on old binding →
-    12/12 green). `binding.luau` policy + harness fake instances gained
-    `Destroying`/`IsDescendantOf`; goldens 05/06 rewritten (re-tag reuses the
-    entity; destroy despawns); CODEGEN_NOTES/GOLDEN_COVERAGE rows updated.
-    Gate **EXIT=0, 3s** (line-correspondence 21/21).
-  - **M0(c) part 2 — O-21 ✓** run-verified (`maple/spike/r1_o21_bindings.luau`
-    + `r1_o21_hooks_probe.luau`): positional slots with nils (C10), tags and
-    given unvalued pairs yield nil (C6/C7), valued pairs yield their value
-    wildcard AND given (C9/C13), `world:target` returns the target (C14),
-    `add` idempotent vs `set` re-fires `changed`. Two corrections to O-21's
-    proposal logged in **D035**: wildcard yields value-or-`world:target` (never
-    the target from iteration); valued given-target pairs DO yield. SPEC §4.4
-    written (binding table + `_` padding rule + valued-wildcard limit),
-    claim C29, gate test `maple/codegen/query-bindings.test.luau` (PASS),
-    `binding.luau` tags now use `world:add`, CODEGEN_NOTES padding note,
-    BACKLOG rows. Gate **EXIT=0, 3s** (172 ok).
-  - **M0(d) ✓** SPEC §15 now covers O-01..O-22 (rows O-18..O-22 added;
-    precedence line updated to O-01..O-22).
-  - **M0(e) ✓** golden 16 extended with `read`/`const`/`without`/`with`/`?`
-    forms (two new loops, 4 new assertions) + SPEC §16 `PrefKw` rule
-    (**D036**). Golden 16 PASS; gate **EXIT=0**.
-- **R1-M0 COMPLETE (a–e).** Decisions this milestone: D034, D035, D036.
-- **Current milestone:** R1-M1 compiler workspace.
-  - **Offline spike ✓:** temp crate (serde + serde_json) built and ran from
-    Mint's vendor tree (`docs/MINT/.cargo/vendor`, 52 crates incl.
-    full_moon-3.0.0, serde-1.0.229): `cargo build --offline` EXIT=0, run
-    printed `{"x":1}`.
-  - **Workspace ✓:** root `Cargo.toml` (resolver 3, edition 2024, v0.1.0) +
-    `crates/maple-core` (VERSION const) + `crates/maple-cli` (bin `maple`:
-    `--version`/`-V`/`--help`/unknown-command exit 1) + `Cargo.lock`.
-    `maple --version` → `maple 0.1.0` (real run).
-  - **Gate ✓:** cargo section in `check-all.sh` (sources
-    `docs/MINT/tools/env.sh` when cargo is missing; creates git-ignored root
-    `.cargo/config.toml` → Mint's vendor when present) + mutation selftest
-    `scripts/selftest-cargo-gate.sh` (broken workspace rejected, real
-    workspace passes, SELFTEST PASS). Decision **D037** (incremental copy
-    strategy — full-copy-at-M1 does not compile because `build/*` pulls
-    `remove later` OOP files).
-- **Current milestone:** R1-M2 front end.
-  - **M2a ✓ foundation:** `maple-core` now carries Mint's keep-as-is modules
-    (O-19 copies): `invariant.rs` (verbatim), `paths.rs`, `diagnostics.rs`,
-    `lexer.rs` (full_moon-based, incremental spans, nesting guard), `render.rs`,
-    `catalog.rs` + Maple `data/keywords.json` (declarations/body/annotations
-    per SPEC §16) + seeded `data/errors.json` (**D038**: `MAPLE0004/0101/0102`
-    syntax block + SPEC §13 `0501..0515`; `0511`/`0515` = probable).
-    `cargo test -p maple-core` **48/48**; workspace builds.
-  - **M2b ✓ parser:** `ast.rs` (spans on every node) + `parser.rs`
-    (recursive descent over the copied lexer): file kinds (`@world` /
-    `@schedule` / side marker), all declarations with attributes and their
-    argument forms (`@remote(client -> server)`, `@collection("X")`,
-    `@replicated(all, unreliable)`), statements (entity/emit/on/observe/
-    enable + Luau local/function/if/while/repeat/for/return/assign),
-    query + object bodies with the §1.3 comma rule, relation args with `_`,
-    typed fields, audiences (`to`/`except`), Pratt expressions with Luau
-    precedence and call sugar. Decision **D039** (contextual dispatch, `!`
-    substitution in the lexer, schedule/startup list separation).
-  - **M2 tests ✓:** 23/23 SPEC_DRAFT_v2 example blocks parse
-    (`tests/fixtures/draft/` + manifest); 5 negatives cover the syntax
-    diagnostics (`MAPLE0101`, `MAPLE0102` x4 incl. the §2.4 no-comma case
-    and §16's no-operator query rule, `MAPLE0004`); **all 21 golden
-    inputs parse** too (they are multi-file documents split on
-    `-- ==== FILE:` markers). `cargo test --workspace`: 2 + 62 + 7 green;
-    gate **EXIT=0**.
-- **R1-M3 ✓ semantics:** `crates/maple-core/src/analyze.rs` implements
-  every SPEC §13 row with source locations — two-pass (project context:
-  worlds/phases/components/tags/structs/relations/`on change` hooks, then
-  per-file walk): **0501** undeclared phase (startup builtins exempt),
-  **0502** unusable/client-only event handlers, **0503** struct template
-  presence (O-01 first-letter match, own-struct exemption), **0504**
-  read-only/unknown-type writes (D035 binding alignment), **0505** misplaced
-  side markers, **0506** phase redeclaration, **0507** unschedulable events,
-  **0508** side marker on @world/@schedule, **0509** non-default world use
-  (declared + `in` + world-qualified calls), **0510** in-place mutation with
-  an `on change` hook (warn), **0511** other-entity mutation in a query loop
-  (warn, state kept through nested blocks), **0512** `on change` arity
-  `(e, new)`, **0513** duplicate startup stems, **0514** annotation targets,
-  **0515** `Rollback` scheduled (warn). 21 analyze tests green (each code
-  fires with the right line; clean project + builtin phases report nothing).
-  `maple explain <code>` (maple-cli `explain.rs`, Mint's format incl.
-  certainty/fix vs causes) + 4 CLI tests (exit 0/2, unknown code).
-  **Golden analysis integration:** all 21 golden projects analyzed —
-  exactly the documented known findings: 7× `MAPLE0501` (goldens have no
-  @schedule file; their headers say "hand-written, not compiled" — M5's
-  GOLDEN_DIFF decides: add schedule chunks or overrule) and 1× `MAPLE0515`
-  warning (golden 20 schedules Rollback on purpose, O-08). Workspace tests
-  3+4+83+7+1 green; gate **EXIT=0**.
-- **Next step:** R1-M4 codegen — line correspondence (O-12) and source map
-  from the analyzed tree; CODEGEN_NOTES contract.
-- **Then:** M0(d) O-18..O-22 into SPEC §15; M0(e) golden 16 header /
-  missing forms; then M1..M9 per plan.
-- **Skipped so far:** none this round.
-- **Workspace note (rule 11):** the stale Round 0b workspace copies were
-  replaced by main's versions before branching: `ROUND0_INPUTS.md` (missing
-  §9), `ROUND1_PLAN.md` (absent), `docs/MINT/Cargo.lock` (+24 lines on main),
-  `scripts/check-all.sh` (owner had commented the Mint call). Nothing of the
-  stale copies differed from main beyond these (staged tree verified equal to
-  `origin/main` before checkout).
+- **Branch:** `arena/d24c9428-maple` (session starts here; O-24: same
+  commits are pushed fast-forward to `round1-compiler` so PR #2 and CI
+  follow the real head; `main` untouched, nothing merged). Head before
+  this step: `d04401c` (Round 1b plan + O-23/O-24 + Cargo.lock update).
+- **Plan:** `docs/maple/ROUND1B_PLAN.md` (read); `ROUND0_INPUTS.md` §10
+  (F-05, O-23, O-24, I-13); `AGENT_WORKFLOW.md` read; rules =
+  ROUND1_PLAN §3 + ROUND0_PLAN §4 where 1b does not change them; report
+  format = `docs/maple/REPORT_FORMAT.md` (I-13).
+- **Current milestone:** NEW FIRST TASK (owner gate-failure fixes) — code
+  complete, final gate run pending the commit:
+  - **D046** tool lookup `MAPLE_LUNE` -> PATH -> `docs/MINT/tools/lune`
+    -> `tools/lune`; missing = loud SKIP unless `MAPLE_REQUIRE_TOOLS=1`
+    (the gate exports it). `crates/maple-core/tests/common/mod.rs` used
+    by `codegen_goldens.rs` + `codegen_behaviour.rs` (hardcoded path
+    gone); `tests/tool_lookup.rs`; `selftest-gate-wiring.sh`;
+    `selftest-line-correspondence.sh` env.sh now guarded.
+  - **D047** gate: `cargo build/test --locked`; `scripts/check-versions.sh`
+    (pins read from `docs/MINT/scripts/setup-tools.sh`; below-pin +
+    setup-tools fallback marker = WARNING, else FAIL); tracked-only
+    post-gate `scripts/check-clean-tree.sh`; `selftest-versions.sh` +
+    `selftest-clean-tree.sh`; `selftest-cargo-gate.sh` mirrors `--locked`.
+  - **Report infra:** `docs/maple/REPORT_FORMAT.md`, `scripts/owner-report.sh`
+    (writes `/tmp/owner_report.txt`), I-13 appended to ROUND0_INPUTS §10;
+    DECISIONS D046+D047 (medium); ROUND_SUMMARY regenerated (47).
+  - **Sandbox toolchain (restricted egress):**
+    `MINT_SANDBOX_OFFLINE=1 bash docs/MINT/scripts/setup-tools.sh` gave
+    cargo/rustc 1.97.0 + lune 0.10.5 + rojo 7.7.0 (all marked fallbacks,
+    setup-tools markers present) and luau-lsp 1.70.1 (built). Maple's
+    committed lock needs 3 crates Mint's bootstrap prunes ->
+    `scripts/vendor-maple-offline.py` (vendored borsh 1.9.0, bytes
+    1.12.2, cfg_aliases 0.2.2 + registry weak-feature lines; asserts
+    `cargo generate-lockfile --offline` == committed lock, byte-for-byte).
+  - **Gate ran once (pre-commit):** all sections green (goldens, runtime,
+    codegen line-correspondence on real output, cargo test 122 passed,
+    round-summary 47 fresh, all 11 selftests PASS); EXIT=1 only from the
+    new clean-tree check seeing these uncommitted fixes (correct
+    behaviour). Wall ~17 s (warm `/tmp/mint-target`).
+- **Next:** commit the fixes -> full gate to EXIT=0 on the clean tree ->
+  save the log under `docs/maple/reports/` -> push `arena/...` ->
+  fast-forward push `round1-compiler` -> watch CI per job (R1b-M0) ->
+  R1b-M1 Roblox target (O-23) -> M2 example/Studio steps -> M3 type
+  check -> M4 generated reading list -> M5 closeout + `ROUND1B_REPORT.md`
+  (REPORT_FORMAT, <= 60 lines, no offer to continue).
+- **Owner may type "continue" at any point; resume from this block.**
 
 ### Round 0b history (previous round, complete)
 

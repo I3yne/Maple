@@ -7,6 +7,8 @@
 //! runs the adapted test with lune. The golden `expected.luau` stays the
 //! readability reference; deltas go to `docs/maple/GOLDEN_DIFF.md`.
 
+mod common;
+
 use maple_core::codegen::{self, EmitOptions};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,19 +17,21 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn lune(root: &Path) -> PathBuf {
-    // Same fallback chain as scripts/check-all.sh.
-    let candidate = root.join("docs/MINT/tools/lune");
-    if candidate.is_file() {
-        candidate
-    } else {
-        PathBuf::from("lune")
-    }
-}
-
 #[test]
 fn all_goldens_behave_on_real_output() {
     let root = root();
+    // D046: this test executes Lune scripts. Without lune it skips with
+    // a loud note (plain `cargo test` in CI rust jobs stays green); the
+    // Maple gate sets MAPLE_REQUIRE_TOOLS=1, which turns the skip into a
+    // failure so the gate can never silently drop its behavioural runs.
+    let lune = match common::require_lune(&root) {
+        common::Lune::Found(path) => path,
+        common::Lune::Skip(msg) => {
+            eprintln!("{msg}");
+            return;
+        }
+        common::Lune::Missing(msg) => panic!("{msg}"),
+    };
     let golden_dir = root.join("maple/golden");
     let out_dir = root.join("maple/codegen/real-output");
     std::fs::create_dir_all(&out_dir).unwrap();
@@ -98,7 +102,7 @@ fn all_goldens_behave_on_real_output() {
         }
 
         // --- run -------------------------------------------------------
-        let output = Command::new(lune(&root))
+        let output = Command::new(&lune)
             .arg("run")
             .arg(&test_out)
             .current_dir(&root)

@@ -3,6 +3,8 @@
 //! Outputs land in `maple/codegen/real-output/` (git-ignored) and are
 //! checked by `maple/codegen/line-correspondence-real.lua` under Lune.
 
+mod common;
+
 use maple_core::codegen::{self, EmitOptions};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -48,12 +50,19 @@ fn emit_all_goldens_and_check_lines() {
     assert!(goldens.len() >= 21, "expected 21 goldens, got {}", goldens.len());
 
     // Line-correspondence + mutation self-test under Lune (O-12).
-    let lune = root.join("docs/MINT/tools/lune");
-    assert!(lune.exists(), "lune missing at {lune:?} — run docs/MINT/scripts/setup-tools.sh");
-    let status = Command::new(&lune)
-        .args(["run", "line-correspondence-real.lua"])
-        .current_dir(root.join("maple/codegen"))
-        .status()
-        .expect("run lune");
-    assert!(status.success(), "real-output line correspondence failed");
+    // Tool lookup and the skip/fail policy are D046 (tests/common).
+    match common::require_lune(&root) {
+        common::Lune::Found(lune) => {
+            let status = Command::new(&lune)
+                .args(["run", "line-correspondence-real.lua"])
+                .current_dir(root.join("maple/codegen"))
+                .status()
+                .expect("run lune");
+            assert!(status.success(), "real-output line correspondence failed");
+        }
+        common::Lune::Skip(msg) => {
+            eprintln!("{msg}");
+        }
+        common::Lune::Missing(msg) => panic!("{msg}"),
+    }
 }

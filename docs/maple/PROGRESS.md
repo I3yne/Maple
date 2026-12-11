@@ -83,7 +83,16 @@
     statement bodies span their source lines (no duplicate out-of-
     closure code); decl-only projects still open `Gen.build`.
     Gate test `studio_example_builds` (maple-cli 13/13). out/ ignored.
-  - **Next:** full gate → commit+push → CI → M9 (docs/closeout).
+  - **M9 ✓ (uncommitted):** docs/closeout — root `README.md` (what
+    Maple is + how to build + CLI), `CODEGEN_NOTES.md` Round-1 addendum
+    (D040–D045), `OWNER_CHECKS.md` R1-01…R1-05, `BACKLOG.md` Mint-lint
+    classification (O-20/N8: 24 lints = 5 generic / 10 OOP-specific /
+    9 unknown, all replication) + signal rows closed + new deferred
+    rows (doctor/watch, instance-require target, observer merging),
+    `THIRD_PARTY_NOTICES.md` SignalPlus now-used + Mint Signal copy,
+    reading list extended (GOLDEN_DIFF, example + STUDIO_CHECK),
+    ROUND_SUMMARY regenerated (45, --check OK).
+  - **Round 1 complete pending final gate + push.**
   - ~~M0(a)~~ ✓ Mint-gate call removed from `scripts/check-all.sh` (it was
     already commented on main; the block + stale header are now gone),
     `scripts/check-mint.sh` added (opt-in), and the missing

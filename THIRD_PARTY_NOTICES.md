@@ -14,7 +14,8 @@ summary below only for the pieces Maple ships as its own runtime.
 | Work | Version | Location | License |
 |---|---|---|---|
 | [jecs](https://github.com/ukendio/jecs) (Wally package `ukendio/jecs`) | 1.0.15 | `vendor/jecs/` | **MIT** — © 2024 jecs authors. The vendored [`vendor/jecs/LICENSE`](vendor/jecs/LICENSE) file is the authority: public sources disagree (one page shows MIT, another Apache 2.0); per `ROUND0_INPUTS.md` §7 this repo follows the LICENSE file in the vendored copy. |
-| [SignalPlus](https://github.com/alindholt/SignalPlus) (kept from Mint) | 3.7.2 | `vendor/signalplus/`, also `docs/MINT/vendor/signalplus/` | MIT — © 2025 Alexander Lindholt ([`vendor/signalplus/LICENSE`](vendor/signalplus/LICENSE)). Unused by Maple until the deferred `signal` keyword lands (decision D024 / backlog item). |
+| [SignalPlus](https://github.com/alindholt/SignalPlus) (kept from Mint) | 3.7.2 | `vendor/signalplus/`, also `docs/MINT/vendor/signalplus/` | MIT — © 2025 Alexander Lindholt ([`vendor/signalplus/LICENSE`](vendor/signalplus/LICENSE)). **Used since Round 1 (D044):** `maple/runtime/Signal.luau` requires it and `maple build` bundles it into `<out>/vendor/signalplus/`. Bytes are unmodified upstream. |
+| Mint `runtime/Signal.luau` (copied) | same commit as the Mint tree | `maple/runtime/Signal.luau` (source: `docs/MINT/runtime/Signal.luau`) | MIT — © Mint authors (see [`docs/MINT/LICENSE`](docs/MINT/LICENSE)). Copied under O-19 with one change: the require points at `../../vendor/signalplus/source` instead of `script.Parent.vendor.SignalPlus`. |
 | Mint (imported tree) | commit `8c1e258f` (`docs/MINT` import) | `docs/MINT/` | MIT — see [`docs/MINT/LICENSE`](docs/MINT/LICENSE). Maple keeps Mint's runtime modules (Scheduler, events, Signal) as reference and as the source of the `signal` keyword implementation (D024). |
 
 Mint's own notices additionally cover **Trove** (MIT, © 2025 Stephen Leitnick,

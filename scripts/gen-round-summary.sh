@@ -35,11 +35,17 @@ READING_LIST = """\
    every error the compiler must produce. *Effort:* short.
 5. **`docs/maple/GOLDEN_COVERAGE.md`** — *why:* which golden proves which
    feature; M5 acceptance runs them on real compiler output. *Effort:* short.
-6. **This file's `high` decisions** (D008, D012, D018, D020, D021, D024, D025)
-   — *why:* the syntax-shaping calls, each with alternatives and an
-   overrule path in `DECISIONS.md`. *Effort:* medium.
+6. **This file's `high` decisions** (D008, D012, D018, D020, D021, D024,
+   D025, D038, D039, D044) — *why:* the syntax-shaping calls, each with
+   alternatives and an overrule path in `DECISIONS.md`. *Effort:* medium.
 7. **`docs/maple/OWNER_CHECKS.md` R1-01…R1-05** — *why:* what only you can
    run (gate, Studio example, readable-output review). *Effort:* short.
+8. **`docs/maple/GOLDEN_DIFF.md`** — *why:* every expected-vs-real
+   difference on the 22 goldens, with verdicts (classes A–K). *Look:* the
+   class table and the per-golden rows. *Effort:* short.
+9. **`examples/first-game/main.mple` + `docs/maple/STUDIO_CHECK.md`** —
+   *why:* one file that exercises every feature, and the only steps that
+   need your Studio. *Effort:* medium (S1–S7).
 """
 
 def parse_decisions(text: str):

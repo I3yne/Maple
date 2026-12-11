@@ -186,3 +186,41 @@ that API. Golden `10-startup`'s input is written with the draft statements.
   numbering lives in SPEC §13 (renumbered in the B2 re-base).
 - SignalPlus integration was cut (plan cut list, last item) — `12-signal` covers the
   jecs hook path, not Mint's SignalPlus runtime.
+
+## Round 1 addendum (M4–M8, D040–D045)
+
+The emitter now runs end-to-end on the real compiler; these are the
+additions beyond the Round-0 notes:
+
+- **D040 line model in practice:** prelude groups pack top-down into the
+  free lines above the first block; overflow `;`-joins onto the first
+  block's open line; a project with **no blocks at all** emits the
+  leftover groups as generated lines before the postlude (D045 fix —
+  previously `Gen.build` never opened). `--!strict` never `;`-shares a
+  line.
+- **D041/D042 layout:** `maple build` writes `<out>/maple/{gen,registry,
+  boot-*}.luau`, `<out>/maple/runtime/*`, `<out>/vendor/{jecs,signalplus}/*`
+  plus `gen.luau.map.json`; every emitted `require` is derived from
+  `EmitOptions.runtime_prefix` (`./runtime` from `maple/`), and the
+  runtime's own two-level `../../vendor/...` requires resolve in both
+  the repository and the output (same shape).
+- **Bundle surfaces** the behavioural tests drive: `scheduler`, `events`,
+  `binding`, `observers`, `signals`, `cursors` (per-site event readers),
+  `lifecycle` (construct/destroy listener tables, D022).
+- **`Gen.emit<E>` helpers** for declared events (inside `build`, before
+  its `return`), `Gen.exclusiveTerm()`, `sched:setFixed(phase,
+  opts.fixedStep or <dt>, opts.maxSteps or 4)` from the parsed
+  `Phase { dt = … }` (SPEC §6.2).
+- **`@collection("RobloxTag") tag MapleName`** binds the **Roblox** tag
+  name to the Maple component (D045): `bindTag("RobloxTag", opts.MapleName)`.
+- **`observe` with a statement body** spans its closure across the source
+  lines (open line, body on its own lines, source `end` carries the
+  close); comment-only bodies stay one line (golden 19 shape).
+- **Signals (D044):** `local Signal = require("<runtime>/Signal")` at
+  module scope, `local Name = Signal.new()` per declaration inside
+  `build`, `signals = { Name = Name }` in the bundle; Mint's
+  `Signal.luau` copied (O-19) with the require adapted to
+  `../../vendor/signalplus/source`.
+- **Q13 in `maple check`:** generated-code diagnostics are mapped back
+  through the line model (lines never move; past-source lines use the
+  map's `mapTo`), filtered to `gen.luau`.

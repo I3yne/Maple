@@ -56,3 +56,21 @@ the gate. No Roblox Studio check is needed for this round (ROUND0B_PLAN §6).
   R0-04..R0-10 above.
 - [ ] **R0b-05** Read `ROUND_SUMMARY.md`: overrule any high-importance
   decision you disagree with (tell the supervising chat the decision ids).
+
+## Round 1 checks (R1-01…R1-05, ROUND1_PLAN §4)
+
+- [ ] **R1-01** `bash scripts/check-all.sh > /tmp/gate.log 2>&1; echo "EXIT=$status"`
+  and `git status --short`; report exit code, time taken, failures.
+  (Head of this round: see `PROGRESS.md` — the gate has been run green
+  at every milestone; re-run it on the final head.)
+- [ ] **R1-02** Build the example (`maple build examples/first-game/main.mple
+  -o examples/first-game/out`) and open it in Roblox Studio following
+  `docs/maple/STUDIO_CHECK.md`; report each step S1–S7 as
+  `ID: pass/fail/partial` with the real output text.
+- [ ] **R1-03** Read three compiled outputs (the example's query loop, hooks,
+  schedule) next to their `.mple` source: is the Luau readable? Are line
+  numbers in a Studio error message the same as in your `.mple` file?
+  (Provoke one error on purpose as `STUDIO_CHECK.md` says.)
+- [ ] **R1-04** Read `ROUND_SUMMARY.md`; overrule decisions by id.
+- [ ] **R1-05** `maple check` on a file with an error you write: does the
+  message point at the right `.mple` line?

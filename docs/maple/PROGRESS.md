@@ -49,7 +49,12 @@
   extension 10s, Docs site 11m23s, Zed extension 1m53s
   (run 48791788988). The Rust jobs are green with no Lune installed —
   D046 skip policy proven in CI.
-- **R1b-M1 IMPLEMENTED (O-23 Roblox target) — gate run pending:**
+- **R1b-M1 DONE (O-23 Roblox target):** full gate **EXIT=0** at
+  `a25e2d1` (log `docs/maple/reports/ROUND1B_gate_a25e2d1.log`: 128
+  tests / 0 failing, 11 selftests PASS, line-correspondence **44
+  goldens** = 22 Lune + 22 Roblox, clean tree, wall 9.5 s warm);
+  log committed `dff9181`, pushed to both branches (ff verified),
+  PR #2 head follows. (CI at `64cc10f` was 6/6 — run 48791913038.)
   - **D048** `maple build` default = **roblox**: `EmitOptions.target`
     (struct `Default` stays Lune), `rojo`/`out_dir`/`errors`,
     `opts.require()` instance chains via new `crates/maple-core/src/rojo.rs`
@@ -80,11 +85,19 @@
     **LINE-CORRESPONDENCE-REAL PASS (44 goldens)** = 22 Lune + 22 Roblox.
   - **Workspace tests after M1:** 128 passed / 0 failing (was 122).
   - DECISIONS D048–D051 (51 total); ROUND_SUMMARY regenerated + `--check` OK.
-- **Next:** full gate run (check-all, log to `docs/maple/reports/`) ->
-  commit + push both branches (O-24 ff) -> CI per job -> R1b-M2
-  example rebuild + STUDIO_CHECK S6 removal -> M3 `luau-lsp analyze` ->
-  M4 reading list -> M5 closeout + `ROUND1B_REPORT.md` (REPORT_FORMAT,
-  <= 60 lines, no offer to continue).
+- **R1b-M2 DONE (example + Studio steps):** `runner.client.luau` now
+  calls `boot.scheduler:runStartup()` after the boot print (the
+  bootstrap step; without it the Studio session would never seed the
+  arena); `docs/maple/STUDIO_CHECK.md` rewritten — S6 (file-path
+  require blocker) removed as fixed by D048/D049, steps renumbered to
+  S1–S6, a "verified without Studio (M1, gate)" column added to the
+  facts table, expected S5 output matches the runner. Rebuild evidence:
+  default-target build + `rojo build` + harness re-run all green.
+- **Next:** R1b-M3 `luau-lsp analyze` on real output (TYPECHECK.md,
+  zero-new-findings gate check) -> M4 generated reading list -> M5
+  closeout + `ROUND1B_REPORT.md` (REPORT_FORMAT, <= 60 lines, no offer
+  to continue). Push every milestone to both branches; CI per job of
+  the final head (O-24).
 - **Owner may type "continue" at any point; resume from this block.**
 
 ### Round 0b history (previous round, complete)

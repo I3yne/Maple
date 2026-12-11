@@ -5,3 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local boot = require(ReplicatedStorage.Maple["boot-client"])
 print("[first-game] booted, bundle keys:", tostring(boot))
+-- Bootstrap (CODEGEN_NOTES §Startup): run the startup phases once,
+-- before the first Heartbeat tick the scheduler connected above.
+boot.scheduler:runStartup()

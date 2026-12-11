@@ -49,13 +49,42 @@
   extension 10s, Docs site 11m23s, Zed extension 1m53s
   (run 48791788988). The Rust jobs are green with no Lune installed —
   D046 skip policy proven in CI.
-- **Next:** R1b-M1 Roblox target (O-23: default build = Roblox instance
-  requires copied from Mint with evidence; `--target lune` for
-  goldens/gate/headless; fake-instance-tree Lune test + `rojo build` +
-  no-file-path-require check in the gate) -> M2 example/Studio steps ->
-  M3 type check -> M4 generated reading list -> M5 closeout +
-  `ROUND1B_REPORT.md` (REPORT_FORMAT, <= 60 lines, no offer to continue).
-  Push every milestone to both branches; CI per job of the final head.
+- **R1b-M1 IMPLEMENTED (O-23 Roblox target) — gate run pending:**
+  - **D048** `maple build` default = **roblox**: `EmitOptions.target`
+    (struct `Default` stays Lune), `rojo`/`out_dir`/`errors`,
+    `opts.require()` instance chains via new `crates/maple-core/src/rojo.rs`
+    (Mint port, 4 unit tests); Rojo discovery `<input>/default.project.json`
+    or `--rojo`; abort-before-write on unmapped pairs; `--target lune`
+    byte-identical to the old output; `maple init` scaffolds the project
+    file (Vendor = SIBLING of Maple under ReplicatedStorage); default `-o`
+    = `<input dir>/out` (D042).
+  - **D049** Roblox target rewrites the copied runtime/vendor file-path
+    requires at build time (`rewrite_output_requires`); repo sources stay
+    Lune-shaped (D041 unchanged).
+  - **D050** boot opts = side + `collectionService = game:GetService(...)`
+    + every `Registry.register()` export merged in (fixes S6-masked nil
+    CollectionService and `bindTag` O-18 crashes; goldens unaffected).
+  - **D051** rojo lookup in tests: `MAPLE_ROJO` -> PATH ->
+    `docs/MINT/tools/rojo`, D046 skip/fail policy.
+  - **Evidence (plan M1 a/b/c):** (a) `maple/codegen/roblox-harness.lua`
+    + `crates/maple-cli/tests/roblox_target.rs::roblox_target_boots_in_fake_datamodel`
+    — hermetic Rojo project, no-file-path walk, Lune boot: instance
+    requires load `boot-client`, startup observers print `hostile
+    entered`, `on add` emits `Damaged`, one Heartbeat tick via fake
+    RunService (11 checks, exit 0); (b)
+    `example_rojo_project_builds_with_rojo` — default-discovery build +
+    `rojo build` of the committed example project (7.7.0, PASS);
+    (c) roblox output has zero `require(".` — asserted in both tests.
+    Goldens: second emission pass writes `real-output-roblox/maple/`
+    (gitignored) and `line-correspondence-real.lua` checks it —
+    **LINE-CORRESPONDENCE-REAL PASS (44 goldens)** = 22 Lune + 22 Roblox.
+  - **Workspace tests after M1:** 128 passed / 0 failing (was 122).
+  - DECISIONS D048–D051 (51 total); ROUND_SUMMARY regenerated + `--check` OK.
+- **Next:** full gate run (check-all, log to `docs/maple/reports/`) ->
+  commit + push both branches (O-24 ff) -> CI per job -> R1b-M2
+  example rebuild + STUDIO_CHECK S6 removal -> M3 `luau-lsp analyze` ->
+  M4 reading list -> M5 closeout + `ROUND1B_REPORT.md` (REPORT_FORMAT,
+  <= 60 lines, no offer to continue).
 - **Owner may type "continue" at any point; resume from this block.**
 
 ### Round 0b history (previous round, complete)

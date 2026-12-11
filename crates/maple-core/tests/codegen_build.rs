@@ -10,6 +10,7 @@ fn opts(display: &str, prefix: &str) -> EmitOptions {
     EmitOptions {
         display_path: display.into(),
         runtime_prefix: prefix.into(),
+        ..Default::default()
     }
 }
 

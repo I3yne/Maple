@@ -12,6 +12,7 @@ gate.log
 /.cargo/
 /target/
 maple/codegen/real-output/
+maple/codegen/real-output-roblox/
 
 # M8: example build output (regenerate with `maple build`)
 examples/*/out/

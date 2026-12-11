@@ -12,7 +12,8 @@ mod explain;
 mod init;
 mod map;
 
-use std::path::PathBuf;
+use maple_core::codegen::BuildTarget;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -61,7 +62,12 @@ fn main() -> ExitCode {
         Some("build") => {
             let rest: Vec<String> = args.collect();
             let mut input: Option<PathBuf> = None;
-            let mut out = PathBuf::from("out");
+            // Default target = Roblox (O-23): instance requires through the
+            // input's Rojo project; `--target lune` = file-path output for
+            // the goldens/gate/headless tests (D048).
+            let mut target = BuildTarget::Roblox;
+            let mut rojo: Option<PathBuf> = None;
+            let mut out: Option<PathBuf> = None;
             let mut i = 0;
             while i < rest.len() {
                 match rest[i].as_str() {
@@ -71,7 +77,30 @@ fn main() -> ExitCode {
                             eprintln!("maple: -o needs a directory");
                             return ExitCode::from(2);
                         };
-                        out = PathBuf::from(dir);
+                        out = Some(PathBuf::from(dir));
+                    }
+                    "--target" => {
+                        i += 1;
+                        let Some(value) = rest.get(i) else {
+                            eprintln!("maple: --target needs roblox|lune");
+                            return ExitCode::from(2);
+                        };
+                        target = match value.as_str() {
+                            "roblox" => BuildTarget::Roblox,
+                            "lune" => BuildTarget::Lune,
+                            other => {
+                                eprintln!("maple: unknown target `{other}` (roblox|lune)");
+                                return ExitCode::from(2);
+                            }
+                        };
+                    }
+                    "--rojo" => {
+                        i += 1;
+                        let Some(path) = rest.get(i) else {
+                            eprintln!("maple: --rojo needs a project.json path");
+                            return ExitCode::from(2);
+                        };
+                        rojo = Some(PathBuf::from(path));
                     }
                     flag if flag.starts_with('-') => {
                         eprintln!("maple: unknown flag `{flag}` (try `maple --help`)");
@@ -88,10 +117,20 @@ fn main() -> ExitCode {
                 i += 1;
             }
             let Some(input) = input else {
-                eprintln!("usage: maple build <input.mple> [-o <out-dir>]");
+                eprintln!("usage: maple build <input.mple> [-o <out-dir>] [--target roblox|lune] [--rojo <project.json>]");
                 return ExitCode::from(2);
             };
-            finish(build::run(&input, &out))
+            // D042 default: `out/` next to the input — which is also what
+            // the input's `default.project.json` maps (`$path: out/...`),
+            // so the default Roblox target builds the layout the project
+            // file points at.
+            let out = out.unwrap_or_else(|| {
+                input
+                    .parent()
+                    .unwrap_or_else(|| Path::new("."))
+                    .join("out")
+            });
+            finish(build::run(&input, &out, target, rojo.as_deref()))
         }
         Some("check") => {
             let Some(input) = args.next() else {

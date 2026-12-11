@@ -132,11 +132,31 @@ fn studio_example_builds() {
         .join("../../examples/first-game/main.mple");
     assert!(example.is_file(), "example input present: {:?}", example);
     let out = temp_dir("example");
+    // The default target is roblox (O-23): it resolves instance requires
+    // against a Rojo project, so this test points a temporary one at its
+    // own out dir (the committed example project maps `examples/first-game/out`).
+    let project = out.with_file_name("example.project.json");
+    let esc = |p: &Path| p.display().to_string().replace('\\', "\\\\");
+    std::fs::write(
+        &project,
+        format!(
+            r#"{{
+  "name": "Example",
+  "tree": {{ "ReplicatedStorage": {{ "Maple": {{ "Vendor": {{ "$path": "{}" }}, "$path": "{}" }} }} }}
+}}
+"#,
+            esc(&out.join("vendor")),
+            esc(&out.join("maple"))
+        ),
+    )
+    .unwrap();
     let build = maple()
         .args(["build"])
         .arg(&example)
         .args(["-o"])
         .arg(&out)
+        .args(["--rojo"])
+        .arg(&project)
         .output()
         .unwrap();
     assert!(
@@ -144,6 +164,12 @@ fn studio_example_builds() {
         "example build: {}{}",
         String::from_utf8_lossy(&build.stdout),
         String::from_utf8_lossy(&build.stderr)
+    );
+    // Roblox target (O-23): the output carries no file-path requires.
+    let roblox_gen = std::fs::read_to_string(out.join("maple/gen.luau")).unwrap();
+    assert!(
+        !roblox_gen.contains("require(\"."),
+        "roblox gen has file-path requires: {roblox_gen}"
     );
     // D042 layout + the renamed Roblox tag from SPEC §8.2.
     assert!(out.join("maple/gen.luau").is_file());

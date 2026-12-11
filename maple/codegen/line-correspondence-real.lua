@@ -30,6 +30,32 @@ for _, name in fs.readDir("../golden") do
 	end
 end
 
+-- Roblox-target pass (M1, O-23): the same check over the Roblox-target
+-- emission (`real-output-roblox/maple/`, written by the goldens test's
+-- second pass). Present only after that pass ran.
+local robloxDir = "./real-output-roblox/maple"
+if fs.isDir(robloxDir) then
+	for _, name in fs.readDir("../golden") do
+		local input = `../golden/{name}/input.mple`
+		local real = `{robloxDir}/{name}.luau`
+		if fs.isFile(input) then
+			if not fs.isFile(real) then
+				failures += 1
+				print(`FAIL line-correspondence-roblox {name} :: missing {real}`)
+			else
+				checked += 1
+				local ok, err = Harness.checkLines(input, real)
+				if ok then
+					print(`ok   line-correspondence-roblox {name}`)
+				else
+					failures += 1
+					print(`FAIL line-correspondence-roblox {name} :: {err}`)
+				end
+			end
+		end
+	end
+end
+
 -- Mutation self-test: blanking a logic line of an emitted module must fail.
 if fs.isFile("./real-output/01-schedule.luau") then
 	local good = fs.readFile("./real-output/01-schedule.luau")

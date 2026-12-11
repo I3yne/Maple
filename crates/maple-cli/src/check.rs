@@ -83,6 +83,7 @@ fn generated_check(input: &Path, source: &str) -> Result<(usize, usize), String>
     let opts = EmitOptions {
         display_path: input.display().to_string(),
         runtime_prefix: "./runtime".into(),
+        ..Default::default()
     };
     let result = codegen::emit_project(&tree, source, &opts).map_err(|d| {
         d.0.iter()

@@ -55,6 +55,7 @@ fn all_goldens_behave_on_real_output() {
         let opts = EmitOptions {
             display_path: rel,
             runtime_prefix: "../../runtime".to_string(),
+            ..Default::default()
         };
         let tree = codegen::parse_project(&source, &input_path).expect("parse");
         let result = codegen::emit_project(&tree, &source, &opts).expect("emit");

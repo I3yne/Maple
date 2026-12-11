@@ -16,6 +16,7 @@ pub mod lexer;
 pub mod parser;
 pub mod paths;
 pub mod render;
+pub mod rojo;
 pub mod runtime_assets;
 pub mod sourcemap;
 

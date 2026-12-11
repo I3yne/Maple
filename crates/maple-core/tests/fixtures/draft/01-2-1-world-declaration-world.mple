@@ -1,0 +1,4 @@
+@world -- บอก compiler ว่าไฟล์นี้เป็นไฟล์ world ห้ามมี syntax อื่น
+
+world Main { default = true }
+world Lobby

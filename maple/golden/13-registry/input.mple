@@ -1,0 +1,14 @@
+-- hand-written, not compiled. Feature: @world file (only world statements),
+-- component/tag/resource declarations, and the generated registry that merges
+-- them in a fixed order (Q8) so ids exist before any world is used. The
+-- registry is a SEPARATE generated file (SPEC §1.4 rule 4) — no line
+-- correspondence obligation.
+-- ==== FILE: world.mple (the project's @world file) ====
+@world
+world Main { default = true }
+world Lobby
+
+-- ==== FILE: main.mple (ordinary code file) ====
+component Health: number
+tag Hostile
+resource GameClock { elapsed: number, paused: boolean }

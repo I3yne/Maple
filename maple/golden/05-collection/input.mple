@@ -1,0 +1,17 @@
+-- hand-written, not compiled. Feature: `@collection tag X` (O-07, O-18) — an
+-- Instance with the CollectionService tag maps to an entity holding the
+-- built-in InstanceRef component (D010) plus the Maple tag component X
+-- (same name, D034); lookup-or-create. Untag removes X; destroy despawns.
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+schedule Heartbeat { Update }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+@collection tag X
+-- the Maple tag for the collection tag is X itself (D034)
+
+on Update()
+  for e in query { X } do
+    -- body runs once per tagged instance's entity
+  end
+end

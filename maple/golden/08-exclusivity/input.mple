@@ -1,0 +1,14 @@
+-- hand-written, not compiled. Feature: `@exclusive relation Parent` maps to
+-- jecs.Exclusive (Q6 run): a second target replaces the previous pair.
+-- (Draft form: the attribute precedes `relation`, no body — SPEC_REBASE 2.4.)
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+schedule Heartbeat { Update }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+@exclusive relation Parent
+tag Child
+
+on Update()
+  -- pairing happens in other handlers; this file only declares the relation
+end

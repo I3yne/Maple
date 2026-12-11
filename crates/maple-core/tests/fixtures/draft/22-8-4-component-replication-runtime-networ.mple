@@ -1,0 +1,13 @@
+-- ประกาศระดับการ replicate
+@replicated component SecretRole: string                                            -- default: ไม่ส่งใครจนกว่าจะอนุญาตผ่าน net.allow
+@replicated(all) component Health: number                                           -- ส่งทุกคน
+@replicated(all, unreliable) component Position { x: number, y: number, z: number } -- ส่งทุกคนผ่านช่องทาง unreliable
+@replicated(owner) component Inventory { items: { string } }                        -- ส่งเฉพาะเจ้าของ
+
+-- ควบคุมสิทธิ์การมองเห็นตอน runtime (รับได้ทั้ง Player เดี่ยว และ { Player })
+net.allow(e, player)
+net.allow(e, { player1, player2 })
+net.allow(e, SecretRole, { player1, player2 }) -- ระบุเฉพาะ component
+
+net.deny(e, player)
+net.deny(e, { player1, player2 })

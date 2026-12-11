@@ -1,0 +1,18 @@
+-- hand-written, not compiled. Feature: side-sensitive phases. The side
+-- marker is the first non-comment line of an ordinary file (O-16/D025); the
+-- @schedule file must NOT carry one (MAPLE0508) — sides are enforced on
+-- handler files. `@client` files may declare handlers for PreRender phases;
+-- the same handler on the server is a compile error MAPLE0502 (SPEC §13).
+-- This golden is the PASSING client case; the diagnostic half is described
+-- in CODEGEN_NOTES.md (no compiler to run it).
+-- ==== FILE: schedule.mple (the project's @schedule file; no side marker) ====
+@schedule
+schedule PreRender { Render }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+@client
+event Tick { id: number }
+
+on Render()
+  emit Tick { id = 1 }
+end

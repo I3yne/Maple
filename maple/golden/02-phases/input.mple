@@ -1,0 +1,22 @@
+-- hand-written, not compiled. Feature: phases are declared per event in the
+-- @schedule file (O-05: no built-in names); listed order = phase order for
+-- that event; the same phase name may appear under only one event (MAPLE0506).
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+schedule Heartbeat { First Second }
+schedule Stepped { FirstStepped }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+event Tick { id: number }
+
+on First()
+  emit Tick { id = 10 }
+end
+
+on Second()
+  emit Tick { id = 20 }
+end
+
+on FirstStepped()
+  emit Tick { id = 30 }
+end

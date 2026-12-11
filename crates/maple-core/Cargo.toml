@@ -1,0 +1,16 @@
+[package]
+name = "maple-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Maple compiler core: front end, analysis, codegen (.mple -> Luau)"
+
+# The offline toolchain (D037 spike environment) ships no rustdoc, so bare
+# `cargo test` would fail on doctests; the gate runs --lib --bins --tests.
+[lib]
+doctest = false
+
+[dependencies]
+full_moon.workspace = true
+serde.workspace = true
+serde_json.workspace = true

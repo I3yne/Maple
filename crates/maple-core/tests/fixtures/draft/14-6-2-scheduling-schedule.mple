@@ -1,0 +1,22 @@
+@schedule -- บอก compiler ว่าไฟล์นี้เป็นไฟล์ schedule ห้ามมี syntax อื่น
+
+-- schedule <ชื่อ Event ของ RunService> { รายชื่อ phase เรียงลำดับจากบนลงล่าง }
+schedule Heartbeat {
+	Input
+	PreUpdate
+	Update
+	PostUpdate
+	FixedUpdate { dt = 1/60 } -- fixed timestep
+	Cleanup
+}
+
+schedule RenderStepped {
+	Camera
+	UI
+}
+
+-- จัดลำดับการรันระดับไฟล์สำหรับ startup hooks (เรียงจากบนลงล่าง)
+PreStartup {
+	file_name
+	file2_name
+}

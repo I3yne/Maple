@@ -1,0 +1,13 @@
+
+# Belt-and-braces: the D015 nested repo at docs/MINT was removed in Round 0b
+# (D032 — zed_check no longer needs it); ignore it if one ever reappears.
+docs/MINT/.git/
+# Mint tool installs (gitignored by Mint itself too)
+docs/MINT/tools/
+# Gate logs
+gate.log
+
+# Root cargo config: sandbox-only offline vendor pointer (D037); the gate
+# creates it when docs/MINT/.cargo/vendor exists. CI has network and skips it.
+/.cargo/
+/target/

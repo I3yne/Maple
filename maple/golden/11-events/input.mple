@@ -1,0 +1,17 @@
+-- hand-written, not compiled. Feature: `event Name { fields }` declarations
+-- and `emit …` write into the double buffer (draft §7.3 — no audience on
+-- plain events, O-14b); `for ev in events Name` keeps its own cursor (O-08).
+-- The first `schedule` statement is the home schedule: buffers rotate at its
+-- tick end (no handler needed for that).
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+schedule Heartbeat { Update }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+event Damage { amount: number }
+
+on Update()
+  for ev in events Damage do
+    -- consumes each buffered Damage exactly once
+  end
+end

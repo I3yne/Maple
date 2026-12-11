@@ -1,0 +1,7 @@
+for e, hp in query { Health } do
+	hp -= 1 -- Health เป็น number (ไม่ใช่ table): compiler แปลงเป็น World:set(e, Health, hp - 1)
+end
+
+for e, pos, vel in query { Position, Velocity } do
+	pos.x += vel.x * dt -- Position เป็น table: แก้ field ในที่เดิมได้ตรงๆ
+end

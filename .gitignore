@@ -11,3 +11,4 @@ gate.log
 # creates it when docs/MINT/.cargo/vendor exists. CI has network and skips it.
 /.cargo/
 /target/
+maple/codegen/real-output/

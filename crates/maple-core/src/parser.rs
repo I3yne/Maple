@@ -1378,7 +1378,9 @@ impl<'a> Parser<'a> {
             }
             "+" => {
                 self.bump();
-                Some(TermPrefix::Required)
+                // SPEC §4.2 (O-14a): `+` is the optional alias, not
+                // "positive"; v1's reading was wrong.
+                Some(TermPrefix::Optional)
             }
             // Contextual keyword prefixes: only when another name follows.
             "read" | "const" if self.is_ident_n(1) => {

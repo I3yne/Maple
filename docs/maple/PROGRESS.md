@@ -10,8 +10,31 @@
   present (O-12..O-22, F-03, F-04); `AGENT_WORKFLOW.md` read. Rules: ROUND0_PLAN
   §4 except where ROUND1_PLAN §3 changes it; F-03 = trust only DECISIONS.md +
   SPEC.md (my Round 0b chat table was wrong).
-- **Current milestone:** R1-M0 housekeeping.
-  - **M0(a) ✓** Mint-gate call removed from `scripts/check-all.sh` (it was
+- **Current milestone:** R1-M4 codegen (M0–M3 complete; commits `4bc9026`,
+  `ba54ac2`, `30a12f1`, `70f3f27`, `55767ba`, `8ff2a23` on `round1-compiler`,
+  PR #2; this checkout carries the round-1 history merged onto the Arena
+  branch — work continues here, push only to `arena/d24c9428-maple`).
+  - **M4 status (uncommitted):** line-model emitter (D040) —
+    `parse_project`/`emit_project` in document coordinates,
+    `maple_only_lines`, prelude packing (stops at real code; merges onto
+    the first block open line when free lines run out; D040 demo = a file
+    with no leading comments, test `codegen_build.rs`),
+    `;`-join/spill rules, MAPLE0103 guard; registry module (golden13
+    shape), per-side boots (D042), `runtime_assets.rs` (D041),
+    `sourcemap.rs` (D040 map shape). `tests/codegen_goldens.rs` emits all
+    21 goldens to `maple/codegen/real-output/` and runs
+    `lune run line-correspondence-real.lua` (21× ok + mutation self-test
+    ok). Semantic fixes from eyeballing real output: free-name scope
+    chains (single-visit collect/scan), registry `opts.X` locals, `+` =
+    optional in the parser (O-14a), `local x = @cached query`,
+    atomic write fits, observe first-param signature + space joins,
+    colon method rewrites (`world:set`, `despawn`→`delete`),
+    entity-span clearing, hook head component split, exclusive relation
+    `world:add(R, jecs.Exclusive)` (r7), loop vars registered for
+    rewrites. `luau-lsp analyze`: 0 syntax errors across all 21 outputs.
+  - **Next:** full gate → commit+push → CI → M5 (behavioural runs of the
+    21 goldens on real output + GOLDEN_DIFF + mutation tests).
+  - ~~M0(a)~~ ✓ Mint-gate call removed from `scripts/check-all.sh` (it was
     already commented on main; the block + stale header are now gone),
     `scripts/check-mint.sh` added (opt-in), and the missing
     `maple/codegen/*.test.luau` gate section added (the O-12 sweep

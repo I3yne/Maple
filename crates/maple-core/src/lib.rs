@@ -16,6 +16,8 @@ pub mod lexer;
 pub mod parser;
 pub mod paths;
 pub mod render;
+pub mod runtime_assets;
+pub mod sourcemap;
 
 /// Crate version — the workspace version every `maple --version` reports.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

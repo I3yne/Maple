@@ -41,8 +41,8 @@
     "explanation": "The emitter's line model guarantees every output line keeps its input line number (O-12). An internal edit would have shifted lines, which cannot happen unless the compiler itself is wrong.",
     "certainty": "definite",
     "reason": "The line model is an invariant of the emitter: edits either keep the line count or the emitter refuses.",
-    "applicability": "machine_applicable",
-    "stage": "codegen",
+    "applicability": "maybe_incorrect",
+    "stage": "",
     "fix": "Report this compiler bug with the .mple source that triggered it; no source change can avoid it.",
     "causes": [],
     "example": "on Update()\n  for e, hp in query { Health } do\n    hp -= 1\n  end\nend"

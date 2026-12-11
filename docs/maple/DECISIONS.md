@@ -595,15 +595,108 @@ the decision itself.
 - **importance:** medium
 - **changes-syntax:** no
 
-## D040 (R1-M4, owner-authorized: decision autonomy I-12; importance: high; changes-syntax: no)
-**What:** The emitter's line model (O-12), where generated scaffolding goes, and the source-map format. (1) The emitter works on whole input lines: every output line corresponds to one input line; a construct emits on its anchor line and may spill `;`-joined onto following structure/blank lines, never past the next construct's anchor. (2) Scaffolding placement: prelude groups (strict, requires, `Gen`, build open, opts, registry locals, setup chain, binding bootstrap, listener tables) pack top-down into the free lines above the first logic line, `;`-joining groups when free lines run out; if the first logic line is line 1 (a file with no leading comments — shown on the M4 demo), the whole prelude merges onto that first logic line as a `;`-prefix, preserving every line number. Declarations whose code is hoisted leave a blank/comment pad at their line (rule 2 of O-12). If a construct still cannot fit before the next anchor, the emitter reports `MAPLE0103` ("compiler edit changed the source line count — report this compiler bug") and refuses: shifting lines silently would break O-12. (3) The source map is JSON in Mint's `sourcemap.rs` shape (`source`, `version`, `lineCount`, `remap: [[outLine, srcLine], ...]` for whole-line rewrites, `generated: [{start, end, reference, mapTo}]` for lines past the source), consumed by `maple map` in M6.
-**Why:** O-12 (the plan reuses Mint's edit model) needs a mechanical rule the harness can check; the zero-free-lines case is required by plan M4 ("decide and document where generated scaffolding goes ... show it on at least one file with no leading comments"); Mint's map format keeps `maple map` and any luau-lsp integration honest without inventing a format (F-04: Mint's runtime assets ship bundled via `include_str!` + manifest — Maple copies that pattern for `maple/runtime/` and `vendor/jecs`, D041).
-**Alternatives:** (a) pad a generated line above line 1 — shifts every logic line, breaks O-12; (b) put the prelude after the logic with forward declarations — the register closures capture `sched` lexically, so a later `local sched` is out of scope (rejected); (c) a bespoke map format — extra work for no reader yet.
-**How to overrule:** change the plan/SPEC rule for generated content placement, re-run `scripts/check-all.sh` (the real-output line check in the gate fails if the model regresses), and revise this entry; the MAPLE0103 row would move with it.
+## D040 — Emitter line model: scaffolding placement, spill rules, source-map shape (2026-12-09, R1-M4)
 
-## D041 (R1-M4, owner-authorized: decision autonomy I-12; importance: medium; changes-syntax: no)
-**What:** Runtime assets ship the way Mint's do (F-04): `maple-core/src/runtime_assets.rs` bakes `maple/runtime/{scheduler,events,binding,observer}.luau`, `maple/runtime/tests/*`, and `vendor/jecs/src/jecs` into the compiler with `include_str!`, behind a `manifest.json` with a dependency closure (`collect(names) -> Vec<(path, bytes)>`), normalised to LF, written into the build output by `maple build` (M6) and by the M4 codegen tests. A `lune: bool` flag rewrites `require(script.Parent.X)`-style paths to `"./X"` when needed; Maple's current runtime already uses relative paths, so no rewrite applies today (kept for parity with Mint's `runtime_assets.rs`).
-**Why:** The plan requires "the runtime copied into the build output the way Mint ships its runtime assets"; bundling means a build works outside the repo checkout; the manifest keeps the dependency closure explicit and testable, and LF normalisation keeps output independent of the checkout (Mint's lesson, `runtime_assets.rs:60-67`).
-**Alternatives:** (a) copy files at build time from a fixed repo path — breaks builds outside the checkout; (b) depend on the project's own Rojo tree — the compiler then cannot run standalone.
-**How to overrule:** switch `maple build` to filesystem copying and delete the include_str bundling; `cargo test -p maple-core runtime_assets` and the M4 codegen tests would be updated with it.
+- **What:** the emitter's line model (O-12), where generated scaffolding
+  goes, and the source-map format. (1) The emitter works on whole input
+  lines: every output line corresponds to one input line; a construct emits
+  on its anchor line and may spill `;`-joined onto following
+  structure/blank lines, never past the next checked body line. (2)
+  Scaffolding placement: prelude groups (strict, requires, `Gen`, build
+  open, opts, registry locals, setup chain, binding bootstrap, listener
+  tables) pack top-down into the free lines above the first block; when
+  free lines run out the remaining groups `;`-join into the last free line;
+  with zero free lines (a file whose first line is logic — the M4 demo) the
+  whole prelude merges onto that first line as a `;`-prefix, `--!strict`
+  dropped because a comment cannot share a `;` line, preserving every line
+  number. Hoisted declarations leave a blank/comment pad at their line
+  (rule 2 of O-12). If a construct still cannot fit before the next
+  checked line, the emitter reports `MAPLE0103` ("compiler edit changed the
+  source line count — report this compiler bug") and refuses: shifting
+  lines silently would break O-12. (3) The source map is JSON in Mint's
+  `sourcemap.rs` shape (`source`, `version`, `lineCount`, `remap:
+  [[outLine, srcLine], ...]` for whole-line rewrites, `generated: [{start,
+  end, reference, mapTo}]` for lines past the source), consumed by
+  `maple map` in M6.
+- **Why:** O-12 (the plan reuses Mint's edit model) needs a mechanical rule
+  the harness can check; the zero-free-lines case is required by plan M4
+  ("decide and document where generated scaffolding goes ... show it on at
+  least one file with no leading comments"); Mint's map format keeps
+  `maple map` and any luau-lsp integration honest without inventing a
+  format (F-04; runtime assets are D041).
+- **Alternatives:** (a) pad a generated line above line 1 — shifts every
+  logic line, breaks O-12; (b) put the prelude after the logic with
+  forward declarations — the register closures capture `sched` lexically,
+  so a later `local sched` is out of scope (rejected); (c) a bespoke map
+  format — extra work for no reader yet.
+- **How to overrule:** change the plan/SPEC rule for generated content
+  placement, re-run `scripts/check-all.sh` (the real-output line check in
+  the gate fails if the model regresses), and revise this entry; the
+  MAPLE0103 row would move with it.
+- **importance:** high
+- **changes-syntax:** no
 
+## D041 — Runtime assets bundled into the compiler (Mint's `runtime_assets.rs` pattern) (2026-12-09, R1-M4)
+
+- **What:** runtime assets ship the way Mint's do (F-04):
+  `maple-core/src/runtime_assets.rs` bakes `maple/runtime/{scheduler,
+  events,binding,observer}.luau`, `maple/runtime/tests/*`, and
+  `vendor/jecs/src/jecs` into the compiler with `include_str!`, behind a
+  `manifest.json` with a dependency closure (`collect(names) ->
+  Vec<(path, bytes)>`), normalised to LF, written into the build output by
+  `maple build` (M6) and by the M4 codegen tests. A `lune: bool` flag
+  rewrites `require(script.Parent.X)`-style paths to `"./X"` when needed;
+  Maple's current runtime already uses relative paths, so no rewrite
+  applies today (kept for parity with Mint's `runtime_assets.rs`).
+- **Why:** the plan requires "the runtime copied into the build output the
+  way Mint ships its runtime assets"; bundling means a build works outside
+  the repo checkout; the manifest keeps the dependency closure explicit and
+  testable, and LF normalisation keeps output independent of the checkout
+  (Mint's lesson, `runtime_assets.rs:60-67`).
+- **Alternatives:** (a) copy files at build time from a fixed repo path —
+  breaks builds outside the checkout; (b) depend on the project's own Rojo
+  tree — the compiler then cannot run standalone.
+- **How to overrule:** switch `maple build` to filesystem copying and
+  delete the include_str bundling; `cargo test -p maple-core
+  runtime_assets` and the M4 codegen tests would be updated with it.
+- **importance:** medium
+- **changes-syntax:** no
+
+## D042 — Build output layout and per-side boot modules (2026-12-09, R1-M4)
+
+- **What:** the shape `maple build` (M6) writes, and the entry-point
+  modules. Output layout mirrors this repository so bundled bytes keep
+  their own requires working unchanged: `<out>/maple/{gen.luau,
+  registry.luau, boot-server.luau, boot-client.luau, runtime/*.luau,
+  <source>.map.json}` plus `<out>/vendor/jecs/src/jecs.luau` — from
+  `<out>/maple/runtime/` the runtime's `require("../../vendor/jecs/src/jecs")`
+  resolves to `<out>/vendor/...` exactly as it does in the checkout (D041:
+  vendor/runtime bytes are never edited). `gen.luau` is emitted with
+  `runtime_prefix = "./runtime"` (the golden harness keeps
+  `../../runtime`). Boots (`emit_boot_modules`, D040's companion): each
+  requires jecs + registry + Gen, calls `Registry.register()`, picks the
+  default world (or a fresh `jecs.world()` when the project has no
+  `@world` file), gets RunService, and returns
+  `Gen.build(world, runService, { side = ... })`. A `@side @client` file
+  gets only `boot-client.luau`; a side-less or `@shared` file gets both —
+  the side is fixed at build time so the server half of a client-only
+  project can never start (the runtime rejection stays MAPLE0502,
+  asserted by the 09-side harness).
+- **Why:** M6/M8 need a runnable entry point without hand-writing
+  wiring; mirroring the checkout layout is the only way to satisfy D041's
+  unchanged-bytes rule while the runtime's relative jecs require stays
+  intact; build-time side selection keeps the `declareEvent` failure
+  semantic observable (SPEC §13).
+- **Alternatives:** (a) flat output (`<out>/runtime` + `<out>/vendor`)
+  with patched requires — rejected: rewrites bundled bytes (D041) and
+  diverges test vs build layouts; (b) one shared boot that picks the side
+  at runtime — rejected: a client-only project must not be startable on
+  the server at all; (c) expected08's `Gen.exclusiveTerm()` helper for
+  `@exclusive` relations — rejected: CODEGEN_NOTES r7 pins
+  `world:add(R, jecs.Exclusive)` in the prelude; expected08 stays the
+  readability reference and the delta goes to GOLDEN_DIFF (M5).
+- **How to overrule:** change `emit_boot_modules` /
+  `runtime_assets::write_runtime_assets` / the `EmitOptions.runtime_prefix`
+  passed by `maple build`, plus `tests/codegen_build.rs`.
+- **importance:** medium
+- **changes-syntax:** no

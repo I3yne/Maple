@@ -2,7 +2,7 @@
 -- fixed dt with a cap on catch-up steps (SPEC §6.2; scheduler:setFixed).
 -- ==== FILE: schedule.mple (the project's @schedule file) ====
 @schedule
-schedule Heartbeat { Sim }
+schedule Heartbeat { Sim { dt = 1/60 } }
 
 -- ==== FILE: main.mple (ordinary code file) ====
 event Tick { id: number }

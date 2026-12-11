@@ -32,8 +32,23 @@
     entity-span clearing, hook head component split, exclusive relation
     `world:add(R, jecs.Exclusive)` (r7), loop vars registered for
     rewrites. `luau-lsp analyze`: 0 syntax errors across all 21 outputs.
-  - **Next:** full gate → commit+push → CI → M5 (behavioural runs of the
-    21 goldens on real output + GOLDEN_DIFF + mutation tests).
+  - **M5 ✓ (uncommitted):** `tests/codegen_behaviour.rs` compiles all 21
+    goldens with the real compiler and runs their behavioural tests
+    against that output — **21/21 PASS** (13 with a require-swap of the
+    original `test.luau`, 8 with committed `test-real.luau` adaptations
+    for expected-only instrumentation, see `docs/maple/GOLDEN_DIFF.md`).
+    Codegen gaps found and fixed en route: implicit
+    `declareEvent("Heartbeat", {phases})` for `on <Phase>` without a
+    schedule, client-side default for client-only Q15 events, jecs require
+    path derived from `runtime_prefix` (D041/D042 layouts),
+    `sched:setFixed(phase, opts.fixedStep or <dt>, …)` from the parsed
+    `Phase { dt = … }` (input 07 corrected to the SPEC §6.2 form — class
+    G), `Gen.emit<E>` helpers, `Gen.exclusiveTerm()`, destroy listeners
+    before `world:delete` (D022), bundle surfaces `cursors` +
+    `lifecycle` (introspection for the adapted tests). Line check stays
+    21/21 + mutation self-test ok; `luau-lsp analyze`: 0 syntax errors.
+    GOLDEN_DIFF.md written (classes A–K, per-golden verdicts).
+  - **Next:** full gate → commit+push → CI → M6 (CLI).
   - ~~M0(a)~~ ✓ Mint-gate call removed from `scripts/check-all.sh` (it was
     already commented on main; the block + stale header are now gone),
     `scripts/check-mint.sh` added (opt-in), and the missing

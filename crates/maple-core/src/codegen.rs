@@ -74,6 +74,47 @@ fn identifiers(line: &str) -> HashSet<String> {
     ids
 }
 
+/// The root prefix for a given runtime prefix: jecs sits at `<root>/vendor`
+/// while the runtime sits at `<root>/.../runtime`, so `../../runtime` ->
+/// `../../..` and `./runtime` -> `..` (callers append `/vendor/jecs/...`;
+/// D041/D042 layouts).
+fn jecs_prefix(runtime_prefix: &str) -> String {
+    match runtime_prefix.rsplit_once('/') {
+        Some((dir, _)) if dir == "." => "..".to_string(),
+        Some((dir, _)) => format!("{dir}/.."),
+        None => "..".to_string(),
+    }
+}
+
+/// Render a parsed type for emitted signatures (events' field types).
+fn type_text(ty: &ast::Type) -> String {
+    match ty {
+        ast::Type::Named { path, .. } => path
+            .iter()
+            .map(|p| p.value.clone())
+            .collect::<Vec<_>>()
+            .join("."),
+        ast::Type::Table { fields, array, .. } => {
+            if *array {
+                let inner = fields
+                    .first()
+                    .map(|f| f.ty.as_ref().map(type_text).unwrap_or_else(|| "any".into()))
+                    .unwrap_or_else(|| "any".into());
+                format!("{{ {inner} }}")
+            } else {
+                let inner: Vec<String> = fields
+                    .iter()
+                    .map(|f| {
+                        let ty = f.ty.as_ref().map(type_text).unwrap_or_else(|| "any".into());
+                        format!("{}: {}", f.name.value, ty)
+                    })
+                    .collect();
+                format!("{{ {} }}", inner.join(", "))
+            }
+        }
+    }
+}
+
 fn is_blank_or_comment(line: &str) -> bool {
     let t = line.trim_start();
     t.is_empty() || t.starts_with("--")
@@ -91,7 +132,9 @@ struct Block {
 }
 
 struct Features {
-    schedules: Vec<(String, Vec<String>, bool)>, // event, phases, home
+    // event, phases, fixed (phase name, dt source text) when the schedule
+    // used the SPEC §6.2 `Phase { dt = ... }` form
+    schedules: Vec<(String, Vec<String>, Option<(String, String)>)>,
     startup_phases: Vec<String>,
     events: Vec<String>,
     observers: usize,
@@ -109,6 +152,9 @@ struct Features {
     needs_binding: bool,
     needs_jecs: bool,
     readers: Vec<(String, usize)>, // (event, for-line)
+    /// Phases with `on <Phase>` handlers, first-use order (for the
+    /// implicit `Heartbeat` declareEvent — expected17/18/19).
+    on_phases: Vec<String>,
 }
 
 /// Emit a single parsed file (its own `FileBody::Schedule` supplies the
@@ -138,7 +184,7 @@ pub fn emit_registry_module(tree: &ProjectTree, opts: &EmitOptions) -> String {
     ));
     out.push_str(&format!(
         "local jecs = require(\"{}/vendor/jecs/src/jecs\")\n\n",
-        opts.runtime_prefix.trim_end_matches("/runtime")
+        jecs_prefix(&opts.runtime_prefix)
     ));
     out.push_str("local Registry = {}\n\n");
     out.push_str("function Registry.register()\n");
@@ -241,7 +287,8 @@ pub fn emit_boot_modules(tree: &ProjectTree, opts: &EmitOptions) -> Vec<(String,
             opts.display_path
         ));
         body.push_str(&format!(
-            "local jecs = require(\"{prefix}/vendor/jecs/src/jecs\")\n"
+            "local jecs = require(\"{}/vendor/jecs/src/jecs\")\n",
+            jecs_prefix(&opts.runtime_prefix)
         ));
         body.push_str("local Registry = require(\"./registry\")\n");
         body.push_str("local Gen = require(\"./gen\")\n\n");
@@ -311,6 +358,7 @@ fn emit_parts(
         needs_binding: false,
         needs_jecs: false,
         readers: Vec::new(),
+        on_phases: Vec::new(),
     };
     scan(file, schedule, &src_lines, &mut blocks, &mut features);
 
@@ -401,9 +449,60 @@ fn emit_parts(
 
     // ---- postlude ---------------------------------------------------------
     let last_line = blocks.last().map(|b| b.close).unwrap_or(first_block.min(n));
+    // Emit helpers for declared events (expected11's Gen.emitDamage):
+    // `event E { a: T }` -> `function Gen.emitE(a: T) events:post("E", { a = a }) end`.
+    // They close over the build-local `events`, so they must be emitted
+    // INSIDE the build function, before its `return`.
+    let mut emit_helpers: Vec<String> = Vec::new();
+    if features.needs_eventstore && !features.events.is_empty() {
+        for decl in file_items(file) {
+            if let Item::Decl(d) = decl {
+                if let DeclKind::Event { name, fields, .. } = &d.kind {
+                    let typed: Vec<(String, String)> = fields
+                        .iter()
+                        .filter_map(|f| match &f.kind {
+                            BodyItemKind::TypedField { name, ty } => {
+                                Some((name.value.clone(), type_text(ty)))
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    let params: Vec<String> = typed
+                        .iter()
+                        .map(|(n, ty)| format!("{n}: {ty}"))
+                        .collect();
+                    let entries: Vec<String> =
+                        typed.iter().map(|(n, _)| format!("{n} = {n}")).collect();
+                    emit_helpers.push(String::new());
+                    emit_helpers.push(format!(
+                        "function Gen.emit{}({})",
+                        name.value,
+                        params.join(", ")
+                    ));
+                    emit_helpers.push(format!(
+                        "	events:post(\"{}\", {{ {} }})",
+                        name.value,
+                        entries.join(", ")
+                    ));
+                    emit_helpers.push("end".to_string());
+                }
+            }
+        }
+    }
+
     let mut post = Vec::new();
     if features.needs_scheduler {
+        // Fixed schedules (CODEGEN_NOTES: 07-fixed) — after the handler
+        // registered the event, before connect (expected07 line 25).
+        for (_, _, fixed) in &features.schedules {
+            if let Some((phase, dt)) = fixed {
+                post.push(format!(
+                    "sched:setFixed(\"{phase}\", opts.fixedStep or {dt}, opts.maxSteps or 4)"
+                ));
+            }
+        }
         post.push("sched:connect()".to_string());
+        post.extend(emit_helpers);
         let mut keys = vec!["scheduler = sched".to_string()];
         if features.needs_eventstore {
             keys.push("events = events".to_string());
@@ -415,11 +514,39 @@ fn emit_parts(
             let list: Vec<String> = (1..=features.observers).map(|i| format!("obs{i}")).collect();
             keys.push(format!("observers = {{ {} }}", list.join(", ")));
         }
+        // Introspection surfaces the behavioural tests drive (GOLDEN_DIFF):
+        // per-site event cursors and the lifecycle listener tables.
+        if !features.readers.is_empty() {
+            let names: Vec<String> = if features.readers.len() == 1 {
+                vec!["siteCursor".to_string()]
+            } else {
+                (1..=features.readers.len()).map(|i| format!("siteCursor{i}")).collect()
+            };
+            keys.push(format!("cursors = {{ {} }}", names.join(", ")));
+        }
+        if features.lifecycle_construct || features.lifecycle_destroy {
+            let mut entries = Vec::new();
+            if features.lifecycle_construct {
+                entries.push("construct = constructListeners".to_string());
+            }
+            if features.lifecycle_destroy {
+                entries.push("destroy = destroyListeners".to_string());
+            }
+            keys.push(format!("lifecycle = {{ {} }}", entries.join(", ")));
+        }
         post.push(format!("return {{ {} }}", keys.join(", ")));
     } else {
         post.push("return {}".to_string());
     }
     post.push("end".to_string());
+    // Exclusive relations expose their term (CODEGEN_NOTES r7 +
+    // test08: `Gen.exclusiveTerm() == jecs.Exclusive`).
+    if !features.exclusive_relations.is_empty() {
+        post.push(String::new());
+        post.push("function Gen.exclusiveTerm(): any".to_string());
+        post.push("	return jecs.Exclusive".to_string());
+        post.push("end".to_string());
+    }
     post.push(String::new());
     post.push("return Gen".to_string());
     let mut at = (last_line + 1).max(1);
@@ -588,8 +715,19 @@ fn scan(file: &ast::File, schedule: &[ScheduleStmt], src: &[&str], blocks: &mut 
                             Phase::Fixed { name, .. } => name.value.clone(),
                         })
                         .collect();
-                    let fixed = phases.iter().any(|p| matches!(p, Phase::Fixed { .. }));
-                    f.schedules.push((event.value.clone(), names, fixed));
+                    let dt_fixed = phases.iter().find_map(|p| match p {
+                        Phase::Fixed { name, dt, .. } => {
+                            let full = src.join("\n");
+                            Some((
+                                name.value.clone(),
+                                full.get(dt.span().start..dt.span().end)
+                                    .unwrap_or("1 / 60")
+                                    .to_string(),
+                            ))
+                        }
+                        _ => None,
+                    });
+                    f.schedules.push((event.value.clone(), names, dt_fixed));
                 }
                 ScheduleStmt::Startup { phase, .. } => {
                     if !f.startup_phases.contains(phase) {
@@ -671,6 +809,11 @@ fn scan_stmt(stmt: &Stmt, src: &[&str], blocks: &mut Vec<Block>, f: &mut Feature
                     f.lifecycle_construct = true;
                 } else {
                     f.lifecycle_destroy = true;
+                }
+            }
+            if let Some(p) = &phase {
+                if !is_startup(p) && !f.on_phases.contains(p) {
+                    f.on_phases.push(p.clone());
                 }
             }
             blocks.push(Block { open, close, hookish, phase, startup });
@@ -1090,7 +1233,10 @@ fn prelude_groups(
     groups.push("--!strict".to_string());
     groups.push(format!("-- generated by maple from {}", opts.display_path));
     if f.needs_jecs || !f.exclusive_relations.is_empty() || !f.relations.is_empty() {
-        groups.push(format!("local jecs = require(\"{}/vendor/jecs/src/jecs\")", rel_prefix(opts)));
+        groups.push(format!(
+            "local jecs = require(\"{}/vendor/jecs/src/jecs\")",
+            jecs_prefix(&opts.runtime_prefix)
+        ));
     }
     if f.needs_scheduler {
         groups.push(format!("local Scheduler = require(\"{}/scheduler\")", opts.runtime_prefix));
@@ -1139,7 +1285,16 @@ fn prelude_groups(
 
     // Scheduler line with home-schedule rotation (O-08) and side default.
     if f.needs_scheduler {
-        let side = if f.side_client { "client" } else { "server" };
+        // SPEC Q15: PreRender/RenderStepped are client-only — a project
+        // scheduling them defaults to the client side (expected20).
+        let client_only = |event: &str| matches!(event, "PreRender" | "RenderStepped");
+        let side = if f.side_client
+            || f.schedules.iter().any(|(event, _, _)| client_only(event))
+        {
+            "client"
+        } else {
+            "server"
+        };
         let mut init = format!(
             "local sched = Scheduler.new({{ runService = runService, side = opts.side or \"{side}\""
         );
@@ -1154,6 +1309,19 @@ fn prelude_groups(
         }
         init.push_str(" })");
         groups.push(init);
+    }
+
+    // Implicit schedule: `on <Phase>()` with no `@schedule` statement
+    // declares on the default home event (expected17/18/19: Heartbeat).
+    let covered: Vec<&String> = f.schedules.iter().flat_map(|(_, phases, _)| phases).collect();
+    let implicit: Vec<&String> = f
+        .on_phases
+        .iter()
+        .filter(|p| !covered.contains(p))
+        .collect();
+    if !implicit.is_empty() {
+        let list: Vec<String> = implicit.iter().map(|p| format!("\"{p}\"")).collect();
+        groups.push(format!("sched:declareEvent(\"Heartbeat\", {{ {} }})", list.join(", ")));
     }
 
     // declareEvent per schedule statement (listed order = phase order, O-05).
@@ -1206,12 +1374,6 @@ fn prelude_groups(
         groups.push("local binding = Binding.new(world, opts.collectionService, {})".to_string());
     }
     groups
-}
-
-/// Require path to `vendor/jecs` relative to the emitted module.
-fn rel_prefix(opts: &EmitOptions) -> String {
-    // runtime_prefix is like `../../runtime`; vendor sits beside `runtime`.
-    opts.runtime_prefix.replace("/runtime", "")
 }
 
 // ---------------------------------------------------------------------------
@@ -1803,6 +1965,23 @@ impl<'a> Emitter<'a> {
                     if result.contains(&pat) {
                         result = rewrite_method_call(&result, &name, method);
                     }
+                }
+            }
+            // D022: destroy listeners run immediately before the explicit
+            // despawn (`world:delete(...)`) — once per entity name, after
+            // all method rewrites have landed.
+            if self.features.lifecycle_destroy {
+                let had_despawn = ["despawn", "kill"].iter().any(|m| {
+                    [format!("{name}.{m}("), format!("{name}:{m}(")]
+                        .iter()
+                        .any(|pat| text.contains(pat))
+                });
+                let needle = format!("world:delete({name})");
+                if had_despawn && result.contains(&needle) {
+                    result = result.replace(
+                        &needle,
+                        &format!("for _, fn in destroyListeners do fn({name}) end; {needle}"),
+                    );
                 }
             }
         }

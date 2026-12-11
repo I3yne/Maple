@@ -1,12 +1,18 @@
 //! `maple` — the Maple command-line tool.
 //!
-//! R1-M1 ships `--version` and `--help`; the commands of R1-M6 (`build`,
-//! `check`, `init`, `map`, `explain`, `doctor`, `watch`) land with their
-//! milestones. The shell follows Mint's CLI shape (MINT_AUDIT §2.2 `cli.rs`
-//! = adapt), copied milestone by milestone rather than up front (D037).
+//! R1-M1 shipped `--version` and `--help`; R1-M6 adds `build`, `check`,
+//! `init`, and `map` alongside the R1-M3 `explain`. `doctor` and `watch`
+//! are cut per the plan's cut order (D043). The shell follows Mint's CLI
+//! shape (MINT_AUDIT §2.2 `cli.rs` = adapt), copied milestone by
+//! milestone rather than up front (D037).
 
+mod build;
+mod check;
 mod explain;
+mod init;
+mod map;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -14,14 +20,14 @@ maple — the Maple compiler (.mple -> readable Luau)
 
 Usage: maple <command> [options]
 
-Commands (land with R1-M6 unless noted):
-  build     compile a Maple project to Luau
-  check     analyze a project and report diagnostics
-  init      scaffold a new Maple project
-  map       print the generated -> source map
-  explain   explain a MAPLE#### diagnostic (R1-M3)
-  doctor    check the local toolchain (R1-M6)
-  watch     rebuild on change (R1-M6, cuttable)
+Commands:
+  build <input.mple> [-o <dir>]   compile to <dir>/maple/{gen,registry,boot-*}.luau
+                                  + runtime assets + source map (default -o out)
+  check <input.mple>              analyze (MAPLE05xx) + generated-code check
+                                  via luau-lsp with Q13 source mapping
+  init [dir]                      scaffold main.mple (default: .)
+  map <gen.luau.map.json> <line>  print the generated -> source mapping
+  explain <code>                  explain a MAPLE#### diagnostic (R1-M3)
 
 Options:
   -V, --version   print version
@@ -52,9 +58,80 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("build") => {
+            let rest: Vec<String> = args.collect();
+            let mut input: Option<PathBuf> = None;
+            let mut out = PathBuf::from("out");
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "-o" | "--out" => {
+                        i += 1;
+                        let Some(dir) = rest.get(i) else {
+                            eprintln!("maple: -o needs a directory");
+                            return ExitCode::from(2);
+                        };
+                        out = PathBuf::from(dir);
+                    }
+                    flag if flag.starts_with('-') => {
+                        eprintln!("maple: unknown flag `{flag}` (try `maple --help`)");
+                        return ExitCode::from(2);
+                    }
+                    positional => {
+                        if input.is_some() {
+                            eprintln!("maple build: unexpected argument `{positional}`");
+                            return ExitCode::from(2);
+                        }
+                        input = Some(PathBuf::from(positional));
+                    }
+                }
+                i += 1;
+            }
+            let Some(input) = input else {
+                eprintln!("usage: maple build <input.mple> [-o <out-dir>]");
+                return ExitCode::from(2);
+            };
+            finish(build::run(&input, &out))
+        }
+        Some("check") => {
+            let Some(input) = args.next() else {
+                eprintln!("usage: maple check <input.mple>");
+                return ExitCode::from(2);
+            };
+            finish(check::run(&PathBuf::from(input)))
+        }
+        Some("init") => {
+            let dir = args.next().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+            finish(init::run(&dir))
+        }
+        Some("map") => {
+            let Some(map_path) = args.next() else {
+                eprintln!("usage: maple map <gen.luau.map.json> <line>");
+                return ExitCode::from(2);
+            };
+            let Some(line) = args.next() else {
+                eprintln!("usage: maple map <gen.luau.map.json> <line>");
+                return ExitCode::from(2);
+            };
+            let Ok(line) = line.parse::<usize>() else {
+                eprintln!("maple: `<line>` must be a number, got `{line}`");
+                return ExitCode::from(2);
+            };
+            finish(map::run(&PathBuf::from(map_path), line))
+        }
         Some(other) => {
             eprintln!("maple: unknown command `{other}` (try `maple --help`)");
             ExitCode::from(1)
+        }
+    }
+}
+
+fn finish(result: Result<(), String>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("maple: {message}");
+            ExitCode::FAILURE
         }
     }
 }

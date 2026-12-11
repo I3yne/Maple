@@ -48,7 +48,18 @@
     `lifecycle` (introspection for the adapted tests). Line check stays
     21/21 + mutation self-test ok; `luau-lsp analyze`: 0 syntax errors.
     GOLDEN_DIFF.md written (classes A–K, per-golden verdicts).
-  - **Next:** full gate → commit+push → CI → M6 (CLI).
+  - **M6 ✓ (uncommitted):** CLI commands `build` / `check` / `init` /
+    `map` / `explain` (D043: doctor/watch cut per the plan's cut order).
+    `build` writes the D042 layout (gen + map + registry + boots +
+    runtime + vendor); `check` = one cross-chunk analyze pass +
+    `luau-lsp analyze` on the emitted gen with O-12 line mapping (Q13),
+    skipped with a note when luau-lsp is absent (CI has none);
+    `init` scaffolds an `@schedule` + `on Update()` starter; `map`
+    resolves a generated line (identity + rewritten flag / generated
+    range `mapTo`). `analyze::split_chunks` is now pub (shared with the
+    check pass). New tests/commands.rs (5) — maple-cli 12/12; D043 +
+    ROUND_SUMMARY 43 fresh.
+  - **Next:** full gate → commit+push → CI → M7 (signals N9/O-20).
   - ~~M0(a)~~ ✓ Mint-gate call removed from `scripts/check-all.sh` (it was
     already commented on main; the block + stale header are now gone),
     `scripts/check-mint.sh` added (opt-in), and the missing

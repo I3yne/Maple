@@ -264,7 +264,6 @@ fn file_items_of(tree: &ProjectTree) -> &[Item] {
 /// RunService and hands the bundle back. Emitted only for the sides the
 /// project can run on (a `@client` file gets no server boot).
 pub fn emit_boot_modules(tree: &ProjectTree, opts: &EmitOptions) -> Vec<(String, String)> {
-    let prefix = opts.runtime_prefix.trim_end_matches("/runtime");
     let mut modules = Vec::new();
     let sides = match &tree.side {
         Some(ast::SideMarker { side: ast::Side::Server, .. }) => vec![ast::Side::Server],

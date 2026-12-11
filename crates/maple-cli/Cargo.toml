@@ -7,6 +7,7 @@ description = "The `maple` command-line tool (build, check, init, map, explain, 
 
 [dependencies]
 maple-core.workspace = true
+serde_json.workspace = true
 
 [[bin]]
 name = "maple"

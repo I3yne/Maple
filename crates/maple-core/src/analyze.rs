@@ -18,6 +18,56 @@ pub struct ProjectFile<'a> {
     pub file: &'a File,
 }
 
+/// Split a project text on `-- ==== FILE: <name>` markers into
+/// `(name, text, file)` chunks, each parsed under its own path so file
+/// kinds resolve from the chunk name (schedule files, worlds). A text
+/// without markers is one chunk named after `path`. Used by
+/// `maple check` (M6) and the golden analysis tests.
+pub fn split_chunks(
+    path: &std::path::Path,
+    source: &str,
+) -> Vec<(String, String, crate::ast::File)> {
+    let mut owned: Vec<(String, String, crate::ast::File)> = Vec::new();
+    let mut name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| {
+            format!(
+                "{}.mple",
+                path.parent()
+                    .and_then(|p| p.file_name())
+                    .unwrap_or_default()
+                    .to_string_lossy()
+            )
+        });
+    let mut lines: Vec<&str> = Vec::new();
+    let flush = |name: &str, lines: &[&str], owned: &mut Vec<(String, String, crate::ast::File)>| {
+        if lines.is_empty() {
+            return;
+        }
+        let text = lines.join("\n");
+        let file = crate::parser::parse(std::path::Path::new(name), &text)
+            .unwrap_or_else(|e| panic!("{name}: parse failed: {:?}", e.0));
+        owned.push((name.to_owned(), text, file));
+    };
+    for line in source.split('\n') {
+        if line.starts_with("-- ==== FILE:") {
+            flush(name.as_str(), &lines, &mut owned);
+            name = line
+                .trim_start_matches("-- ==== FILE:")
+                .split_whitespace()
+                .next()
+                .unwrap_or("file.mple")
+                .to_owned();
+            lines = Vec::new();
+        } else {
+            lines.push(line);
+        }
+    }
+    flush(name.as_str(), &lines, &mut owned);
+    owned
+}
+
 /// Run every SPEC §13 check over the project. Files are visited in the
 /// given order; within a file, top to bottom — deterministic (D009's rule
 /// for reporting, too).

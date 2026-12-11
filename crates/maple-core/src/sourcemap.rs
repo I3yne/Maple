@@ -1,10 +1,10 @@
 //! Line-preserving generated-to-source maps (D040). Every output line
 //! corresponds to one input line (O-12), so the map records which whole
 //! lines were rewritten and which lines are generated past the source.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceMap {
     pub source: String,
@@ -19,7 +19,7 @@ pub struct SourceMap {
     pub generated: Vec<GeneratedRange>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GeneratedRange {
     pub start: usize,
     pub end: usize,

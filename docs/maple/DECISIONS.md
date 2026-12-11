@@ -700,3 +700,12 @@ the decision itself.
   passed by `maple build`, plus `tests/codegen_build.rs`.
 - **importance:** medium
 - **changes-syntax:** no
+
+## D043 — R1-M6 ships build/check/init/map/explain; doctor and watch are cut
+
+- **What:** The M6 CLI delivers `maple build` (D042 layout: `<out>/maple/{gen,registry,boot-*}.luau`, `<out>/maple/runtime/*`, `<out>/vendor/jecs/*`, plus `gen.luau.map.json`), `maple check` (one analyze pass over all `-- ==== FILE:` chunks + a generated-code pass that runs `luau-lsp analyze` on the emitted `gen.luau` and maps every diagnostic back to its source line under O-12 — Q13; skipped with a note when `luau-lsp` is absent, which is the CI gate's situation), `maple init` (starter `main.mple` with `@schedule` + `on Update()`), `maple map <gen.luau.map.json> <line>` (identity under O-12, `rewritten` flag from `remap`, generated lines report `mapTo`), and the existing `maple explain`. `doctor` and `watch` are cut.
+- **Why:** ROUND1_PLAN's cut order lists "M6 watch/doctor" first among cuttable M6 items, and neither is needed by M7–M9 or by any golden. The Q13 mapping is trivially correct because O-12 guarantees lines never move: a generated line within the source's line count *is* that source line; lines past it resolve through the map's generated range.
+- **Alternatives:** (a) ship doctor/watch too — more surface, no consumer; (b) make `check` shell out to a hypothetical `luau-lp` binary — no such binary exists here (F-03: verified by running `luau-lsp --version` = 1.70.1 from `docs/MINT/tools`), so `luau-lsp analyze` is the checker; (c) fail `check` when `luau-lsp` is missing — rejected because the CI gate has no luau-lsp (workflow comments state this), so CI would go red on a tool that is optional by design.
+- **How to overrule:** re-add `doctor`/`watch` under `crates/maple-cli/src/`, or change the check pipeline (e.g. require luau-lsp) by editing `src/check.rs` and `tests/commands.rs`.
+- **importance:** medium
+- **changes-syntax:** no

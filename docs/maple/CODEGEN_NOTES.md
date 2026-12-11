@@ -26,6 +26,13 @@ All 12 tests run under Lune from the repo root gate (`scripts/check-all.sh` runs
 4. **Query loops** compile to `world:query(...)` with `:without(T)` for `!T`
    terms (r4), in-place value updates (r3), and struct-field rebuilds for
    component structs (r12: `Health.set(e, { hp = hp.hp + 1 })`).
+   **Bindings (O-21/D035, SPEC §4.4):** every query term takes one positional
+   slot; terms with no variable are padded with `_` when a later term binds
+   (`for e, _, pos in world:query(Hostile, Position)`); optional terms are
+   excluded from the query and read with `world:get` after the loop opens;
+   a wildcard pair binds the slot value for a valued relation or a
+   `world:target(e, Rel)` local for an unvalued one (pinned by
+   `maple/codegen/query-bindings.test.luau`).
 5. **Hooks:** `on change` → `world:changed(Comp, fn)` (run evidence, SPEC §7.1);
    `on add`/`on remove` → `world:added`/`world:removed`. **Several hooks per
    component are allowed** (O-14f, D-era spec §7.1): each compiles to its own
@@ -52,8 +59,8 @@ All 12 tests run under Lune from the repo root gate (`scripts/check-all.sh` runs
 | 02-phases | per-event phase lists, runtime enable/disable |
 | 03-queries | query loop decrements every entity each tick |
 | 04-exclusions | `!Frozen` never visited (`:without`) |
-| 05-collection | tag → one entity, InstanceRef stored, untag despawns |
-| 06-instance | `@linked` adopt-don't-recreate (O-07) |
+| 05-collection | tag → one entity + InstanceRef + same-name tag comp (D034); untag removes the comp (entity lives); destroy despawns (O-18) |
+| 06-instance | `@linked` adopt-don't-recreate (O-07); destroying the Instance despawns the adopted entity (O-18/D034) |
 | 07-fixed | fixed dt, catch-up cap, accumulator |
 | 08-exclusivity | `jecs.Exclusive` replaces the holder's previous target |
 | 09-side | client-only event builds on client, errors on server |
@@ -179,3 +186,41 @@ that API. Golden `10-startup`'s input is written with the draft statements.
   numbering lives in SPEC §13 (renumbered in the B2 re-base).
 - SignalPlus integration was cut (plan cut list, last item) — `12-signal` covers the
   jecs hook path, not Mint's SignalPlus runtime.
+
+## Round 1 addendum (M4–M8, D040–D045)
+
+The emitter now runs end-to-end on the real compiler; these are the
+additions beyond the Round-0 notes:
+
+- **D040 line model in practice:** prelude groups pack top-down into the
+  free lines above the first block; overflow `;`-joins onto the first
+  block's open line; a project with **no blocks at all** emits the
+  leftover groups as generated lines before the postlude (D045 fix —
+  previously `Gen.build` never opened). `--!strict` never `;`-shares a
+  line.
+- **D041/D042 layout:** `maple build` writes `<out>/maple/{gen,registry,
+  boot-*}.luau`, `<out>/maple/runtime/*`, `<out>/vendor/{jecs,signalplus}/*`
+  plus `gen.luau.map.json`; every emitted `require` is derived from
+  `EmitOptions.runtime_prefix` (`./runtime` from `maple/`), and the
+  runtime's own two-level `../../vendor/...` requires resolve in both
+  the repository and the output (same shape).
+- **Bundle surfaces** the behavioural tests drive: `scheduler`, `events`,
+  `binding`, `observers`, `signals`, `cursors` (per-site event readers),
+  `lifecycle` (construct/destroy listener tables, D022).
+- **`Gen.emit<E>` helpers** for declared events (inside `build`, before
+  its `return`), `Gen.exclusiveTerm()`, `sched:setFixed(phase,
+  opts.fixedStep or <dt>, opts.maxSteps or 4)` from the parsed
+  `Phase { dt = … }` (SPEC §6.2).
+- **`@collection("RobloxTag") tag MapleName`** binds the **Roblox** tag
+  name to the Maple component (D045): `bindTag("RobloxTag", opts.MapleName)`.
+- **`observe` with a statement body** spans its closure across the source
+  lines (open line, body on its own lines, source `end` carries the
+  close); comment-only bodies stay one line (golden 19 shape).
+- **Signals (D044):** `local Signal = require("<runtime>/Signal")` at
+  module scope, `local Name = Signal.new()` per declaration inside
+  `build`, `signals = { Name = Name }` in the bundle; Mint's
+  `Signal.luau` copied (O-19) with the require adapted to
+  `../../vendor/signalplus/source`.
+- **Q13 in `maple check`:** generated-code diagnostics are mapped back
+  through the line model (lines never move; past-source lines use the
+  map's `mapTo`), filtered to `gen.luau`.

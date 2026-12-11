@@ -1,0 +1,7 @@
+query combat {
+	Position
+	-Velocity      -- หรือ read Velocity / const Velocity
+	!Dead          -- หรือ without Dead
+	&Enemy         -- หรือ Enemy / with Enemy
+	+Shield        -- หรือ ?Shield
+}

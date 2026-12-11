@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "contextual": true,
+  "headers": [],
+  "declarations": [
+    "component",
+    "tag",
+    "resource",
+    "struct",
+    "relation",
+    "event",
+    "signal",
+    "service",
+    "query",
+    "on",
+    "observe",
+    "enable",
+    "disable",
+    "emit",
+    "entity"
+  ],
+  "body": [
+    "read",
+    "const",
+    "without",
+    "with"
+  ],
+  "order": [],
+  "annotations": [
+    "world",
+    "schedule",
+    "replicate"
+  ],
+  "reservedPluginAnnotations": [],
+  "luau": [
+    "and",
+    "break",
+    "do",
+    "else",
+    "elseif",
+    "end",
+    "false",
+    "for",
+    "function",
+    "if",
+    "in",
+    "local",
+    "nil",
+    "not",
+    "or",
+    "repeat",
+    "return",
+    "then",
+    "true",
+    "until",
+    "while",
+    "continue",
+    "type",
+    "export"
+  ],
+  "note": "Contextual keywords remain valid identifiers outside their declaration positions."
+}

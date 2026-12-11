@@ -1,0 +1,614 @@
+
+== Maple checks ==
+version WARNING: lune 0.10.5 is below pin 0.11.1; setup-tools.sh marked a restricted-egress fallback (docs/MINT/tools/.binary-fallback.json)
+version WARNING: cargo 1.97.0 is below pin 1.99.1; setup-tools.sh marked a restricted-egress fallback (docs/MINT/tools/.fallback.json)
+pins: lune 0.11.1, cargo 1.99.1 (source: docs/MINT/scripts/setup-tools.sh)
+-- golden tests (/home/user/Maple/docs/MINT/tools/lune) --
+golden: maple/golden/01-schedule/test.luau
+ok   r1 one tick emits 1 then 2 in phase order
+ok   r1 second tick appends 1,2
+r1 PASS
+golden: maple/golden/02-phases/test.luau
+ok   r2 Heartbeat runs First then Second only
+ok   r2 Stepped runs its own phase only
+ok   r2 disabled phase is skipped
+r2 PASS
+golden: maple/golden/03-queries/test.luau
+ok   r3 all health decremented
+ok   r3 entities keep their components
+ok   r3 second tick decrements again
+r3 PASS
+golden: maple/golden/04-exclusions/test.luau
+ok   r4 included entity decremented
+ok   r4 excluded entity untouched
+r4 PASS
+golden: maple/golden/05-collection/test.luau
+ok   r5 tagged instance has an entity
+ok   r5 InstanceRef stored
+ok   r5 tag component X set on add
+ok   r5 lookup-or-create stable
+ok   r5 query sees the tagged entity
+ok   r5 untag keeps the entity
+ok   r5 untag removes X
+ok   r5 query misses after untag
+ok   r5 re-tag reuses the entity
+ok   r5 re-tag restores X
+ok   r5 destroy despawns
+r5 PASS
+golden: maple/golden/06-instance/test.luau
+ok   r6 linked entity adopted
+ok   r6 InstanceRef readable
+ok   r6 destroy despawns the adopted entity
+r6 PASS
+golden: maple/golden/07-fixed/test.luau
+[WARN]
+scheduler: fixed timestep backlog exceeded cap; time discarded
+ok   r7 catch-up capped
+ok   r7 sub-step accumulates silently
+ok   r7 accumulator fires the step
+r7 PASS
+golden: maple/golden/08-exclusivity/test.luau
+ok   r8 relation term maps to jecs.Exclusive
+ok   r8 second pairing replaces the first
+r8 PASS
+golden: maple/golden/09-side/test.luau
+ok   r9 client PreRender runs
+ok   r9 server build of a client-only event errors
+r9 PASS
+golden: maple/golden/10-startup/test.luau
+ok   r10 startup ran the Ready handler once
+ok   r10 startup is once-only
+r10 PASS
+golden: maple/golden/11-events/test.luau
+ok   r11 site consumed each event once
+ok   r11 next generation consumed too
+r11 PASS
+golden: maple/golden/12-signal/test.luau
+ok   r12 hook fired once
+ok   r12 hook saw the new value
+ok   r12 in-place mutation fires nothing
+r12 PASS
+golden: maple/golden/13-registry/test.luau
+ok   13 source-order ids increase
+ok   13 default world marked
+ok   13 both worlds exist
+ok   13 resource get before create is nil
+ok   13 resource set/get round-trips
+ok   13 resources are per world (Q11)
+13 PASS
+golden: maple/golden/14-entity/test.luau
+ok   14 get saw the set value
+ok   14 has saw the added tag before remove
+ok   14 despawned bullet
+ok   14 despawned slime
+14 PASS
+golden: maple/golden/15-struct/test.luau
+ok   15 slime has the full template
+ok   15 slime health set
+ok   15 slime2 has the full template
+ok   15 slime2 health from creation
+15 PASS
+golden: maple/golden/16-query-ops/test.luau
+ok   16 cached loop visits a, d and f
+ok   16 filter loop visits a, c and f
+ok   16 optional present once
+ok   16 optional nil twice (c and f)
+ok   16 in-place mutation applied
+ok   16 excluded entity untouched
+ok   16 keyword read/without loop
+ok   16 keyword const/with loop
+ok   16 keyword ? shield nil once
+ok   16 keyword ? shield set once
+16 PASS
+golden: maple/golden/17-rewrites/test.luau
+ok   17 decrement stored via set
+ok   17 zero removes Health in own loop
+ok   17 table mutated in place
+17 PASS
+golden: maple/golden/18-hooks/test.luau
+ok   18 raw entity: no construct/destroy
+ok   18 add hook saw raw entity with value
+ok   18 remove hook saw raw entity
+ok   18 construct fired for compiled entity
+ok   18 destroy fired before despawn
+ok   18 goblin despawned
+ok   18 add hook also saw the goblin's Health
+18 PASS
+golden: maple/golden/19-observe/test.luau
+ok   19 excluded entity does not enter
+ok   19 enter after excluded term removed
+ok   19 leave when a term stops matching
+ok   19 re-enter on re-match
+ok   19 leave exactly once on delete
+ok   19 no enter on delete
+19 PASS
+golden: maple/golden/20-q15-schedule/test.luau
+ok   20 one connection for Heartbeat
+ok   20 one connection for PostSimulation
+ok   20 one connection for PreAnimation
+ok   20 one connection for PreSimulation
+ok   20 one connection for Stepped
+ok   20 one connection for PreRender
+ok   20 one connection for RenderStepped
+ok   20 one connection for Rollback
+ok   20 Heartbeat phase ran (id 1)
+ok   20 PostSimulation phase ran (id 2)
+ok   20 PreAnimation phase ran (id 3)
+ok   20 PreSimulation phase ran (id 4)
+ok   20 Stepped phase ran (id 5)
+ok   20 PreRender phase ran (id 6)
+ok   20 RenderStepped phase ran (id 7)
+ok   20 Rollback phase ran (id 8)
+ok   20 home rotation keeps only the latest unread generation
+20 PASS
+golden: maple/golden/21-relations/test.luau
+ok   21 wildcard query saw the pair value
+21 PASS
+golden: maple/golden/22-signal/test.luau
+ok   handler Fire reached the connection
+ok   test-side Fire reached the connection
+ok   Disconnect stops delivery
+22 PASS
+-- runtime tests (/home/user/Maple/docs/MINT/tools/lune) --
+runtime: maple/runtime/tests/binding.test.luau
+ok   T1 entity exists for tagged instance
+ok   T1 InstanceRef stored
+ok   T1 tag component set on add
+ok   T2 lookup-or-create is stable
+ok   T3 second instance, second entity
+ok   T4 untag keeps the entity
+ok   T4 untag removes the tag component
+ok   T6 unparent keeps entity and tag
+ok   T6 destroy despawns
+ok   T5 pre-existing entity adopted, not recreated
+ok   T7 re-tag returns the same entity
+ok   T7 re-tag restores the tag component
+ALL BINDING TESTS PASSED
+runtime: maple/runtime/tests/events.test.luau
+ok   T1 first reader sees both
+ok   T1 second reader sees both once
+ok   T1 reader does not re-see old events after rotate
+ok   T1 reader sees each event exactly once across rotations
+ok   T2 event dropped after two home ticks
+ok   T3 post to undeclared event errors
+ok   T3 reader of undeclared event errors
+ok   T4 late reader starts at current cursor
+ALL EVENTS TESTS PASSED
+runtime: maple/runtime/tests/observer.test.luau
+ok   T1 pre-existing match fires enter at creation
+ok   T2 not entered yet
+ok   T2 entering on last component
+ok   T3 leave on component removal
+ok   T4 re-enter
+ok   T5 leave on delete
+ok   T5 set on existing does not re-enter
+ok   T6 disconnected observer is silent
+ok   T7 excluded entity never enters
+ok   T7 enter after excluded term removed
+ok   T7 leave when excluded term added
+ALL OBSERVER TESTS PASSED
+runtime: maple/runtime/tests/scheduler.test.luau
+ok   T1 one connection per event
+ok   T1 phase order then (path,line) order inside phase
+ok   T1 handler receives dt
+ok   T2 PreRender on server errors
+ok   T2 PreRender on client is fine
+ok   T2 Misprediction rejected
+ok   T3 disable stops, enable resumes
+[WARN]
+scheduler: fixed timestep backlog exceeded cap; time discarded
+ok   T4 catch-up capped at 3
+ok   T4 accumulator reset after cap
+ok   T4 sub-step accumulates
+ok   T4 two sub-steps fire once
+[WARN]
+scheduler: startup Startup handler b.mple:1 raised: /home/user/Maple/maple/runtime/tests/scheduler.test:136: boom
+ok   T5 startup order + error isolation
+ok   T5 startup is once-only
+ok   T6 fixed dt passed
+ALL SCHEDULER TESTS PASSED
+-- codegen checks (/home/user/Maple/docs/MINT/tools/lune) --
+codegen: maple/codegen/line-correspondence.test.luau
+ok   line-correspondence 01-schedule
+ok   line-correspondence 02-phases
+ok   line-correspondence 07-fixed
+ok   line-correspondence 03-queries
+ok   line-correspondence 04-exclusions
+ok   line-correspondence 05-collection
+ok   line-correspondence 06-instance
+ok   line-correspondence 08-exclusivity
+ok   line-correspondence 09-side
+ok   line-correspondence 10-startup
+ok   line-correspondence 11-events
+ok   line-correspondence 12-signal
+ok   line-correspondence 13-registry
+ok   line-correspondence 14-entity
+ok   line-correspondence 15-struct
+ok   line-correspondence 16-query-ops
+ok   line-correspondence 17-rewrites
+ok   line-correspondence 18-hooks
+ok   line-correspondence 19-observe
+ok   line-correspondence 20-q15-schedule
+ok   line-correspondence 21-relations
+ok   line-correspondence 22-signal
+LINE-CORRESPONDENCE PASS
+codegen: maple/codegen/query-bindings.test.luau
+ok   slots are positional (vel, nil, pos)
+ok   tag slot carries no value
+ok   given-target unvalued pair yields no value
+ok   valued wildcard pair yields the value
+ok   valued given-target pair yields the value
+ok   with/without term value present
+ok   with/without still iterate
+ok   world:target returns the target
+ok   optional get is nil when absent
+ok   add fires added once
+ok   repeated set re-fires changed
+O21 BINDINGS PASS
+-- rust workspace (cargo) --
+warning: fields `free_names` and `declared` are never read
+    --> crates/maple-core/src/codegen.rs:1591:5
+     |
+1584 | struct Emitter<'a> {
+     |        ------- fields in this struct
+...
+1591 |     free_names: BTreeSet<String>,
+     |     ^^^^^^^^^^
+1592 |     declared: HashSet<String>,
+     |     ^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `sp_opt` is never used
+   --> crates/maple-core/src/ast.rs:603:4
+    |
+603 | fn sp_opt(span: &mut Option<Span>, b: usize, l: usize) {
+    |    ^^^^^^
+
+warning: `maple-core` (lib) generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+warning: fields `free_names` and `declared` are never read
+    --> crates/maple-core/src/codegen.rs:1591:5
+     |
+1584 | struct Emitter<'a> {
+     |        ------- fields in this struct
+...
+1591 |     free_names: BTreeSet<String>,
+     |     ^^^^^^^^^^
+1592 |     declared: HashSet<String>,
+     |     ^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `sp_opt` is never used
+   --> crates/maple-core/src/ast.rs:603:4
+    |
+603 | fn sp_opt(span: &mut Option<Span>, b: usize, l: usize) {
+    |    ^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/maple-core/src/analyze.rs:1020:13
+     |
+1020 |         let mut flush = |name: &str, lines: &[&str], owned: &mut Vec<(String, String, File)>| {
+     |             ----^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `maple-core` (lib) generated 2 warnings
+warning: `maple-core` (lib test) generated 3 warnings (2 duplicates) (run `cargo fix --lib -p maple-core --tests` to apply 1 suggestion)
+warning: variable does not need to be mutable
+  --> crates/maple-core/tests/golden_analysis.rs:15:9
+   |
+15 |     let mut flush = |name: &str, lines: &[&str], owned: &mut Vec<(String, String, maple_core::ast::File)>| {
+   |         ----^^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `maple-core` (test "golden_analysis") generated 1 warning (run `cargo fix --test "golden_analysis" -p maple-core` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/main.rs (/tmp/mint-target/debug/deps/maple-87ba9c04c70383de)
+
+running 3 tests
+test explain::tests::a_definite_code_shows_certainty_reason_and_fix ... ok
+test explain::tests::an_uncertain_code_shows_causes_and_no_fix ... ok
+test explain::tests::every_catalog_code_explains ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/commands.rs (/tmp/mint-target/debug/deps/commands-be32508f3396433d)
+
+running 6 tests
+test explain_still_works ... ok
+test help_and_version_exit_zero ... ok
+test check_reports_maple_errors ... ok
+test studio_example_builds ... ok
+test unknown_command_fails ... ok
+test init_check_build_map_roundtrip ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/roblox_target.rs (/tmp/mint-target/debug/deps/roblox_target-f593100d56d69e2e)
+
+running 2 tests
+test example_rojo_project_builds_with_rojo ... ok
+test roblox_target_boots_in_fake_datamodel ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/version.rs (/tmp/mint-target/debug/deps/version-f813b7de2762e128)
+
+running 4 tests
+test explain_without_a_code_is_a_usage_error ... ok
+test unknown_command_fails ... ok
+test explain_prints_a_catalog_entry ... ok
+test version_matches_core_constant ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (/tmp/mint-target/debug/deps/maple_core-68b3880a0bd55466)
+
+running 91 tests
+test analyze::tests::clean_project_reports_nothing ... ok
+test analyze::tests::map_0501_undeclared_phase ... ok
+test analyze::tests::map_0502_client_only_event_on_server_file ... ok
+test analyze::tests::map_0502_unusable_event_handler ... ok
+test analyze::tests::map_0503_extra_components_and_own_struct_are_allowed ... ok
+test analyze::tests::map_0503_struct_mismatch ... ok
+test analyze::tests::map_0504_unknown_component_type ... ok
+test analyze::tests::map_0504_read_only_write ... ok
+test analyze::tests::map_0505_side_marker_misplaced ... ok
+test analyze::tests::map_0506_phase_under_two_events ... ok
+test analyze::tests::map_0507_unschedulable_event ... ok
+test analyze::tests::map_0508_side_marker_on_schedule_file ... ok
+test analyze::tests::map_0509_non_default_world_use ... ok
+test analyze::tests::map_0509_world_qualified_call ... ok
+test analyze::tests::map_0510_in_place_mutation_with_change_hook ... ok
+test analyze::tests::map_0512_change_arity ... ok
+test analyze::tests::map_0511_mutation_of_another_entity_in_loop ... ok
+test analyze::tests::map_0513_duplicate_startup_stem ... ok
+test analyze::tests::map_0515_rollback_warning ... ok
+test analyze::tests::startup_builtin_phases_are_not_0501 ... ok
+test analyze::tests::map_0514_annotation_on_wrong_target ... ok
+test catalog::tests::a_fix_requires_definite_and_anything_else_lists_causes_without_instructions ... ok
+test catalog::tests::every_code_has_a_certainty_and_a_reason ... ok
+test catalog::tests::every_code_is_a_maple_compiler_code ... ok
+test catalog::tests::imperative_detection_separates_orders_from_descriptions ... ok
+test diagnostics::tests::certainty_comes_from_the_catalog_and_decides_between_fix_and_causes ... ok
+test diagnostics::tests::display_is_the_rendered_form_without_a_source_line ... ok
+test diagnostics::tests::normalized_drops_exact_duplicates ... ok
+test diagnostics::tests::normalized_keeps_the_first_error_on_a_span_and_drops_what_follows_from_it ... ok
+test diagnostics::tests::normalized_never_merges_whole_file_errors_or_warnings ... ok
+test diagnostics::tests::normalized_orders_by_file_line_column_code ... ok
+test diagnostics::tests::every_catalog_code_obeys_the_honesty_rule_when_reported ... ok
+test diagnostics::tests::suggestions ... ok
+test diagnostics::tests::the_honesty_rule_rejects_a_fix_on_an_uncertain_diagnostic ... ok
+test diagnostics::tests::unicode_columns_and_render ... ok
+test diagnostics::tests::view_finds_the_line_and_measures_the_underline_in_characters ... ok
+test invariant::tests::a_missing_value_names_the_invariant - should panic ... ok
+test invariant::tests::an_error_carries_its_detail - should panic ... ok
+test invariant::tests::present_values_pass_through ... ok
+test lexer::tests::bang_query_prefix_survives_lexing ... ok
+test lexer::tests::incremental_spans_match_span_new ... ok
+test lexer::tests::nesting_at_the_limit_is_accepted_and_one_more_is_mint0004 ... ok
+test lexer::tests::reports_unclosed_string ... ok
+test lexer::tests::retains_trivia_and_contextual_identifiers ... ok
+test parser::tests::attributes_with_arguments ... ok
+test parser::tests::declarations_and_comma_rule ... ok
+test parser::tests::emit_with_audience ... ok
+test parser::tests::for_query_and_events ... ok
+test parser::tests::hooks_and_observe ... ok
+test parser::tests::invalid_token_is_maple0101 ... ok
+test parser::tests::luau_passthrough_statements ... ok
+test parser::tests::query_terms_no_binary_operators ... ok
+test parser::tests::schedule_file ... ok
+test parser::tests::services_and_entity_forms ... ok
+test parser::tests::side_marker_and_world_file ... ok
+test parser::tests::side_marker_recognised ... ok
+test parser::tests::single_line_body_without_comma_is_rejected ... ok
+test paths::tests::a_bare_prefix_is_not_turned_into_nothing ... ok
+test paths::tests::a_drive_path_with_a_slash_gets_native_separators_on_windows ... ok
+test paths::tests::a_path_that_is_already_clean_is_borrowed ... ok
+test paths::tests::a_verbatim_drive_path_loses_its_prefix ... ok
+test paths::tests::a_verbatim_unc_path_becomes_an_ordinary_unc_path ... ok
+test paths::tests::display_strips_and_normalises_together ... ok
+test paths::tests::ordinary_paths_are_untouched ... ok
+test paths::tests::strip_verbatim_path_only_allocates_when_it_changes ... ok
+test paths::tests::stripping_is_idempotent ... ok
+test paths::tests::unix_paths_are_never_rewritten ... ok
+test paths::text_tests::a_bom_and_crlf_together_are_both_handled ... ok
+test paths::text_tests::a_bom_is_removed ... ok
+test paths::text_tests::crlf_and_lone_cr_become_lf ... ok
+test paths::text_tests::normalisation_does_not_trim_or_change_content ... ok
+test paths::text_tests::the_borrowing_form_agrees_with_the_owning_one ... ok
+test render::tests::a_definite_error_shows_the_line_the_underline_and_the_fix ... ok
+test render::tests::a_secondary_location_shows_its_own_line_with_a_dashed_underline ... ok
+test render::tests::an_uncertain_diagnostic_lists_causes_and_never_a_help_line ... ok
+test render::tests::colour_changes_no_text ... ok
+test render::tests::colour_follows_no_color_then_force_then_the_terminal ... ok
+test render::tests::related_notes_that_name_locations_become_secondary_snippets ... ok
+test render::tests::summary_counts_and_pluralises ... ok
+test render::tests::tabs_wide_characters_and_out_of_range_columns_keep_the_underline_aligned ... ok
+test render::tests::the_gutter_grows_with_the_line_number_and_notes_follow_the_help ... ok
+test render::tests::without_a_source_line_only_the_location_and_the_help_are_shown ... ok
+test rojo::tests::ambiguous_mappings_fail_instead_of_guessing ... ok
+test rojo::tests::bracket_access_for_non_identifiers ... ok
+test rojo::tests::resolves_same_and_cross_root_paths ... ok
+test rojo::tests::wait_mode_and_service_hop ... ok
+test runtime_assets::tests::bundles_seven_files_in_layout_order ... ok
+test runtime_assets::tests::writes_into_output_tree ... ok
+test sourcemap::tests::map_shape_matches_d040 ... ok
+test sourcemap::tests::no_generated_range_when_output_fits ... ok
+test lexer::tests::long_expressions_are_mint0004_but_long_files_are_not ... ok
+
+test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/codegen_behaviour.rs (/tmp/mint-target/debug/deps/codegen_behaviour-ab340cd530a07659)
+
+running 1 test
+test all_goldens_behave_on_real_output ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.66s
+
+     Running tests/codegen_build.rs (/tmp/mint-target/debug/deps/codegen_build-cd376f03183f697e)
+
+running 4 tests
+test demo_no_leading_comments_scaffolding_merges_onto_line_one ... ok
+test boot_modules_follow_side_markers ... ok
+test registry_module_matches_golden13_shape ... ok
+test source_map_written_for_emitted_module ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/codegen_goldens.rs (/tmp/mint-target/debug/deps/codegen_goldens-f5d0e01cf211be31)
+
+running 1 test
+ok   line-correspondence-real 01-schedule
+ok   line-correspondence-real 02-phases
+ok   line-correspondence-real 07-fixed
+ok   line-correspondence-real 03-queries
+ok   line-correspondence-real 04-exclusions
+ok   line-correspondence-real 05-collection
+ok   line-correspondence-real 06-instance
+ok   line-correspondence-real 08-exclusivity
+ok   line-correspondence-real 09-side
+ok   line-correspondence-real 10-startup
+ok   line-correspondence-real 11-events
+ok   line-correspondence-real 12-signal
+ok   line-correspondence-real 13-registry
+ok   line-correspondence-real 14-entity
+ok   line-correspondence-real 15-struct
+ok   line-correspondence-real 16-query-ops
+ok   line-correspondence-real 17-rewrites
+ok   line-correspondence-real 18-hooks
+ok   line-correspondence-real 19-observe
+ok   line-correspondence-real 20-q15-schedule
+ok   line-correspondence-real 21-relations
+ok   line-correspondence-real 22-signal
+ok   line-correspondence-roblox 01-schedule
+ok   line-correspondence-roblox 02-phases
+ok   line-correspondence-roblox 07-fixed
+ok   line-correspondence-roblox 03-queries
+ok   line-correspondence-roblox 04-exclusions
+ok   line-correspondence-roblox 05-collection
+ok   line-correspondence-roblox 06-instance
+ok   line-correspondence-roblox 08-exclusivity
+ok   line-correspondence-roblox 09-side
+ok   line-correspondence-roblox 10-startup
+ok   line-correspondence-roblox 11-events
+ok   line-correspondence-roblox 12-signal
+ok   line-correspondence-roblox 13-registry
+ok   line-correspondence-roblox 14-entity
+ok   line-correspondence-roblox 15-struct
+ok   line-correspondence-roblox 16-query-ops
+ok   line-correspondence-roblox 17-rewrites
+ok   line-correspondence-roblox 18-hooks
+ok   line-correspondence-roblox 19-observe
+ok   line-correspondence-roblox 20-q15-schedule
+ok   line-correspondence-roblox 21-relations
+ok   line-correspondence-roblox 22-signal
+ok   mutation self-test: blanked logic line rejected
+LINE-CORRESPONDENCE-REAL PASS (44 goldens)
+test emit_all_goldens_and_check_lines ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/draft_examples.rs (/tmp/mint-target/debug/deps/draft_examples-256a1119107ef229)
+
+running 7 tests
+test every_draft_example_parses ... ok
+test golden_inputs_parse_too ... ok
+test negative_binary_operator_in_query_body ... ok
+test negative_invalid_token ... ok
+test negative_missing_end ... ok
+test negative_single_line_body_without_comma ... ok
+test negative_nesting_guard ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/golden_analysis.rs (/tmp/mint-target/debug/deps/golden_analysis-042fd451115ea366)
+
+running 1 test
+test golden_projects_analyze_clean ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/tool_lookup.rs (/tmp/mint-target/debug/deps/tool_lookup-d0e6753db24f9095)
+
+running 8 tests
+test found_tool_is_always_used ... ok
+test env_var_beats_path_and_local ... ok
+test local_install_is_the_last_resort ... ok
+test missing_tool_fails_when_required ... ok
+test missing_tool_skips_by_default_with_loud_note ... ok
+test nothing_found_is_none ... ok
+test path_beats_local_install ... ok
+test require_flag_is_exact_match_only ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+-- round-summary freshness --
+round-summary check: OK (52 decisions, file fresh, ids/titles match)
+-- mutation self-tests --
+selftest: scripts/selftest-cargo-gate.sh
+selftest-cargo-gate: broken workspace rejected OK
+selftest-cargo-gate: real workspace passes OK
+SELFTEST PASS
+selftest: scripts/selftest-clean-tree.sh
+selftest-clean-tree: (a) clean tree accepted OK
+selftest-clean-tree: (b) untracked scratch accepted OK
+selftest-clean-tree: (c) dirty tracked tree rejected OK
+selftest-clean-tree: (d) tracked deletion rejected OK
+selftest-clean-tree: (e) non-repo accepted OK
+SELFTEST PASS
+selftest: scripts/selftest-gate-fails.sh
+selftest-gate-fails: OK (failing test fails; status propagates)
+selftest: scripts/selftest-gate-wiring.sh
+selftest-gate-wiring: OK
+SELFTEST PASS
+selftest: scripts/selftest-line-correspondence.sh
+ok   original passes
+ok   blank shift fails: ./maple/golden/expected.luau:12: blank/comment where input has logic (input line 12:   for e, hp in query { Health } do)
+ok   disjoint swap fails: ./maple/golden/expected.luau:13: no shared identifier (input:     hp -= 1 | expected: 			pos.x += 1)
+SELFTEST PASS
+selftest: scripts/selftest-round-summary.sh
+selftest-round-summary: baseline OK
+selftest-round-summary: unknown id rejected OK
+selftest-round-summary: wrong title rejected OK
+selftest-round-summary: stale summary rejected OK
+SELFTEST PASS
+selftest: scripts/selftest-typecheck.sh
+warning: fields `free_names` and `declared` are never read
+    --> crates/maple-core/src/codegen.rs:1591:5
+     |
+1584 | struct Emitter<'a> {
+     |        ------- fields in this struct
+...
+1591 |     free_names: BTreeSet<String>,
+     |     ^^^^^^^^^^
+1592 |     declared: HashSet<String>,
+     |     ^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `sp_opt` is never used
+   --> crates/maple-core/src/ast.rs:603:4
+    |
+603 | fn sp_opt(span: &mut Option<Span>, b: usize, l: usize) {
+    |    ^^^^^^
+
+ok: mutation detected (synthetic finding would fail the gate)
+typecheck: 15 allowlisted findings, no new findings (SolverV2)
+selftest: scripts/selftest-versions.sh
+selftest-versions: (a) pinned versions accepted and stated OK
+selftest-versions: (b) unpinned lune rejected OK
+selftest-versions: (c) marked fallback accepted with warning OK
+selftest-versions: (d) missing lune rejected OK
+SELFTEST PASS
+-- tracked tree clean after gate --
+clean-tree: tracked working tree clean
+
+GATE EXIT=0

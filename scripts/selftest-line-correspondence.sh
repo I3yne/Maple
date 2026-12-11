@@ -3,7 +3,13 @@
 # a shifted or swapped expected.luau MUST make Harness.checkLines fail.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-source docs/MINT/tools/env.sh
+# D046: Mint's env.sh only exists after docs/MINT/scripts/setup-tools.sh
+# has run; guard the source so a missing tools dir is a skip, not a
+# line-6 crash (the owner-gate failure of Round 1).
+if [ -f docs/MINT/tools/env.sh ]; then
+  # shellcheck disable=SC1091
+  source docs/MINT/tools/env.sh
+fi
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -65,4 +71,16 @@ print("ok   disjoint swap fails: " .. tostring(err3))
 print("SELFTEST PASS")
 LUAU
 
-(cd "$WORK" && lune run ./run.luau)
+# D046 tool lookup: $MAPLE_LUNE, then PATH, then Mint's tool dir.
+LUNE=${MAPLE_LUNE:-}
+if [ -z "$LUNE" ] && command -v lune >/dev/null 2>&1; then LUNE=$(command -v lune); fi
+if [ -z "$LUNE" ] && [ -x docs/MINT/tools/lune ]; then LUNE=$PWD/docs/MINT/tools/lune; fi
+if [ -z "$LUNE" ]; then
+  if [ "${MAPLE_REQUIRE_TOOLS:-}" = "1" ]; then
+    echo "selftest-line-correspondence: FAIL — lune not found and MAPLE_REQUIRE_TOOLS=1" >&2
+    exit 1
+  fi
+  echo "SKIP: selftest-line-correspondence needs lune (MAPLE_LUNE, PATH, or docs/MINT/tools/lune); set MAPLE_REQUIRE_TOOLS=1 to require it" >&2
+  exit 0
+fi
+(cd "$WORK" && "$LUNE" run ./run.luau)

@@ -1,0 +1,20 @@
+local function movementSystem(dt: number)
+	for e, pos, vel in query { Position, Velocity } do
+		pos.x += vel.x * dt
+		pos.y += vel.y * dt
+	end
+end
+
+-- Custom phases (ตั้งชื่อเองทั้งหมด และต้องประกาศในไฟล์ @schedule)
+on Update(dt: number)
+	movementSystem(dt)
+end
+
+on Input(dt: number)
+end
+
+-- Built-in startup hooks ของ Maple (มีเฉพาะชุดนี้)
+on PreStartup() end
+on Startup() end
+on PostStartup() end
+on Ready() end

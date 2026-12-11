@@ -2,7 +2,8 @@
 -- O-12 line-correspondence gate: every golden's expected.luau must keep its
 -- input's logic lines on the same line numbers (method + exemptions:
 -- docs/maple/CODEGEN_NOTES.md §Line correspondence). Runs from
--- scripts/check-all.sh via the maple/**/*.test.luau glob.
+-- scripts/check-all.sh via its maple/codegen/*.test.luau section (cwd =
+-- maple/codegen).
 local Harness = require("./golden_harness")
 local fs = require("@lune/fs")
 

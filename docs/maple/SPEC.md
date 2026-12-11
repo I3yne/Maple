@@ -4,7 +4,7 @@ This spec follows **`SPEC_DRAFT_v2.md`** — the owner's syntax source (F-02). T
 never edited; where this spec adds or tightens something the draft leaves open, the text is
 tagged `[designed here]` or cites the decision (`D0xx`) that did it, and every such difference
 from the draft is listed in **`SPEC_REBASE.md`** (one row per construct). Precedence when
-things conflict: owner decisions in `ROUND0_INPUTS.md` (O-01..O-17, I-11, I-12) > spike facts
+things conflict: owner decisions in `ROUND0_INPUTS.md` (O-01..O-22, I-11, I-12) > spike facts
 (`ROUND0_SPIKE.md`, tagged `[Qn]`) > the draft > everything else. The Round 0 reconstruction
 ("SPEC v1") survives only in git history.
 
@@ -290,6 +290,33 @@ local movableQuery = @cached query { Position, Velocity }
 auto-invalidates on archetype create/delete, errors only for a query with no positive/with
 term (C3). Cached queries are re-iterable (Q14).
 
+### 4.4 Loop bindings (O-21; run-verified, D035)
+
+After `e`, a `for` loop binds one variable per query term **that carries data**, in the
+order the terms are written. What each term contributes:
+
+| term | variable | where the value comes from |
+|---|---|---|
+| required value component (`Position`) | yes — the value | iteration slot |
+| read-only (`-Velocity` / `read Velocity` / `const Velocity`) | yes — the value; writing back is `MAPLE0504` | iteration slot |
+| optional (`?Shield` / `+Shield`) | yes — may be `nil` | separate `world:get(e, Shield)` after the loop opens (D011 — the term is **not** part of the query) |
+| wildcard pair, **valued** relation (`DealsDamage(_)`) | yes — the pair's value | iteration slot |
+| wildcard pair, **unvalued** relation (`Targeting(_)`) | yes — the target entity | `world:target(e, Targeting)` inside the loop (C14) |
+| pair with a given target (`ChildOf(player)`) | none — filter | — |
+| tag (`Hostile`) | none — filter | — |
+| `with` / `&`, `without` / `!` | none — modifiers | — |
+
+**Positional slots and `_` padding:** every query term occupies exactly one positional
+slot in jecs iteration, carrying the term's stored value or `nil` (run evidence:
+`maple/spike/r1_o21_bindings.luau`, pinned by `maple/codegen/query-bindings.test.luau`
+in the gate). Terms with no variable still take their place, so codegen emits `_` for
+an unbound term that precedes a bound one — `for e, _, pos in world:query(Hostile,
+Position)` — and may omit trailing unbound slots. Variables sourced from `get`/`target`
+are locals declared immediately after the loop opens (packed per `CODEGEN_NOTES.md`).
+
+**Known limit:** for a valued wildcard relation the single variable is the *value*, so
+one loop cannot also bind that pair's target (BACKLOG: expose `world:target` syntax).
+
 ## 5. Relationships in code (draft §5 usage)
 
 ```maple
@@ -532,17 +559,38 @@ Instance despawns the entity. (v1's `@linked Part on p.Base` field-path form is 
 ### 8.2 `@collection` (draft §8.2; O-07, D010)
 
 ```maple
-@collection tag KillBrick             -- Roblox tag name = "KillBrick"
-@collection("EnemyNPC") tag Enemy     -- explicit Roblox tag name
+@collection tag KillBrick             -- Roblox tag name = "KillBrick"; also the Maple tag
+@collection("EnemyNPC") tag Enemy     -- explicit Roblox tag name; Maple tag = Enemy
 ```
+
+The identifier after `tag` **is the Maple tag component** as well (same-name rule,
+`[designed here]` from O-18's "symmetric with add", D034): gaining the Roblox tag gives
+the entity that component; losing it removes that component.
 
 Wired at `Startup` via `GetInstanceAddedSignal` / `GetInstanceRemovedSignal`. When an
 Instance gains the tag: **look up first whether an entity already exists for that Instance;
-create only if not** (O-07). The Instance is stored in the built-in component
-**`InstanceRef`** (D010 — `Instance` would collide with the Roblox type and the
-component-name-is-type-name rule; `Ref` too generic). Tag removal despawns the bound
-entity (Round 1 policy, golden `05-collection`/`06-instance`). Real Roblox behaviour is
-verified only against a hand-made fake service (C21, owner check).
+create only if not** (O-07), storing the Instance in the built-in component
+**`InstanceRef`** (D010) and setting the same-named Maple tag component.
+
+**Removal semantics (O-18, D034):**
+
+- **Tag removed** (`RemoveTag`, instance still in the DataModel): the Maple tag
+  component is **removed** from the entity — the entity survives (it keeps
+  `InstanceRef`); a later re-tag reuses the same entity (O-07 lookup-or-create).
+- **Instance destroyed**: the entity is **despawned**. Detection: the binding
+  connects `Instance.Destroying` once per bound instance; the
+  `GetInstanceRemovedSignal` callback checks `inst:IsDescendantOf(game)` and only
+  removes the tag component on a genuine untag — on a DataModel exit it does
+  nothing (the tag is still on the instance; `Destroying` handles destruction).
+  Either callback order is tolerated.
+- **Left the DataModel without `Destroy()`** (plain unparent): neither — the tag
+  component stays (the instance is still tagged) and the entity is not despawned.
+
+Evidence: official CollectionService docs fetched 2026-12-09
+(`GetInstanceRemovedSignal` fires on `RemoveTag` **and** on DataModel exit;
+`RemoveTag`/`Destroy` both fire it) and `Instance.Destroying` in the API dump
+(`docs/MINT/spikes/analyze/globalTypes.d.luau:9451`) — C27/C28. Real Roblox
+behaviour beyond the fake service is an owner check (C21, R1-02).
 
 ### 8.3 Services (draft §8.3)
 
@@ -655,6 +703,9 @@ spike disproved it; `unverified` = nobody has checked.
 | C24 | `task.defer` availability/semantics used in hook guidance (`how_to/110`) | **unverified** here (quoted, not run) |
 | C25 | `world:changed(Comp, fn)` wires listeners registered after the component has values; raw `world:set(Comp, jecs.OnChange, fn)` does not (fires only if registered before the component record exists) | **verified (M3 run, `_dbg_onchange`, recorded in D021-era SPEC §7.1 evidence)** |
 | C26 | Mint side markers sit above `className`; `defaultSide = shared\|none` in `mint.config`; side diagnostics are `MINT0901`–`MINT0905` | **verified (source: `docs/MINT/docs/LANGUAGE.md:9-45`, `ERRORS.md:645-694`)** |
+| C27 | `CollectionService:GetInstanceRemovedSignal(tag)` fires under two conditions: the tag is removed with `RemoveTag`, **or** an instance with the tag leaves the DataModel (destroy or unparent) | **verified (official docs fetched 2026-12-09: create.roblox.com CollectionService reference / Roblox/creator-docs `CollectionService.yaml`)** |
+| C28 | `Instance.Destroying` exists and fires when the instance (or an ancestor) is destroyed with `Destroy()`; `SignalBehavior` chooses immediate vs deferred timing | **verified (API dump `docs/MINT/spikes/analyze/globalTypes.d.luau:9451` + official Instance docs fetched 2026-12-09)** |
+| C29 | jecs iteration yields one positional slot per query term (value or `nil`, in written order); `with`/`without` add no slot; valued pairs (wildcard or given target) yield their value; `world:target(e, Rel)` returns the pair's target; `world:add` is idempotent while repeated `set` re-fires `changed` | **verified (run `maple/spike/r1_o21_bindings.luau` + `r1_o21_hooks_probe.luau`, 2026-12-09; asserted by `maple/codegen/query-bindings.test.luau`)** |
 
 Contradictions found: the spike contradicted one first-pass reading — `world:exists` looked
 like the existence API but is generation-blind (Q7), hence `contains` is mandated. Against
@@ -680,6 +731,7 @@ honoured (Q5, D021 — listed in B2's example checklist).
 | `MAPLE0513` | duplicate file stem in a startup file list (D028) | error |
 | `MAPLE0514` | `@replicated` / `@remote` / `@collection` / `@linked` applied to a non-component target | error |
 | `MAPLE0515` | `Rollback` scheduled — never observed firing (D006) | warn |
+| `MAPLE0103` | compiler edit changed the source line count — report this compiler bug (O-12, D040) | error |
 
 (Renumbering vs v1: `MAPLE0505` changed meaning — duplicate hook removed per O-14f;
 new codes 0508–0515 cover the re-based constructs. Final numbering is confirmed in
@@ -698,7 +750,7 @@ O-14d (defaults); N5 (`on spawn` scope) → O-14e (`construct`/`destroy`, D022);
 | N8 | Which Mint lints to keep/adapt/drop (inputs §5) | (a) run Mint's full lint set with renames, (b) start from the diagnostics this spec needs only, (c) owner picks | **(b)** Round 1 implements the `MAPLE05xx` set above; the rest follow from Mint's catalog when the rename runs | some Mint lints arrive late |
 | N9 | `signal` keyword timing (D024) | (a) implement in Round 1 with Mint's module, (b) defer until a consumer exists (BACKLOG) | **(a)** — the draft keeps it, the module exists and is proven | (b) keeps `vendor/signalplus` unused (I-06: may then be dropped) |
 
-## 15. Owner-decision status (O-01..O-17, visible)
+## 15. Owner-decision status (O-01..O-22, visible)
 
 | id | subject | status in this spec |
 |---|---|---|
@@ -718,7 +770,12 @@ O-14d (defaults); N5 (`on spawn` scope) → O-14e (`construct`/`destroy`, D022);
 | O-14a–f | draft query markers; `to/except` remote-only; Rollback warn; no cleanup attr; construct/destroy hooks; multi-hooks | **applied** §4.2, §7.3, §6.2, §2.4, §7.1 (+D021/D022) |
 | O-15 | replication: levels, runtime `net.allow/deny`, fail-closed, snapshot/cleanup | **applied** §9 (+REPLICATION_DESIGN B4) |
 | O-16 | side markers Mint-style, default shared | **applied** §1.1 (+D025) |
-| O-17 | jecs-dependent details decided by run, logged | **applied** throughout (D019–D028) |
+| O-17 | jecs-dependent details decided by run, logged | **applied** throughout (D019–D028, D034–D035) |
+| O-18 | `@collection` removal: untag removes the Maple tag, destroy despawns (agent decides detection) | **applied** §8.2 (+D034: `Destroying` + `IsDescendantOf`; claims C27/C28) |
+| O-19 | `docs/MINT/` is a reference snapshot — copy, never edit in place; Maple gate is Maple-only with opt-in `check-mint.sh`; copied-code tests join the Maple gate | **applied** `scripts/check-all.sh` (Mint call removed) + `scripts/check-mint.sh` (R1-M0(a)); no `docs/MINT/` file touched in Round 1 so far (the two logged Round 0b edits stay) |
+| O-20 | N7 transport: Roblox native first, interface transport-agnostic; N8: `MAPLE05xx` only + classified Mint-lint list in BACKLOG; N9: `signal` implemented in Round 1 from Mint's module | **applied** N7 → §9/REPLICATION_DESIGN (no transport code this round); N8 lint classification **owed in BACKLOG at M9**; N9 → M7 (D024) |
+| O-21 | query loop binding rule (agent verifies against jecs and decides) | **applied** §4.4 (+D035, run-verified C29, gate test) |
+| O-22 | owner tests once at the end of the round, including Studio; agent prepares an example project + exact Studio steps | **applied** M8 (`examples/` + `docs/maple/STUDIO_CHECK.md`) + owner checks R1-01…R1-05 |
 
 ## 16. Grammar sketch (EBNF-ish; covers every draft example)
 
@@ -768,9 +825,13 @@ EnableStmt    = ("enable"|"disable") Ident ;                (* also valid in @sc
 QueryExpr     = [ Ident ] "query" [ Ident ] QueryBody       (* `Lobby query {…}` | `query name {…}` | `query {…}` *)
               | "@cached" [ Ident ] "query" [ Ident ] QueryBody ;
 QueryBody     = "{" { [ "," ] Term } "}" ;                  (* §1.3 comma rule *)
-Term          = [ Prefix ] Ident ;                          (* Prefix = "-" | "!" | "&" | "?" | "+" *)
+Term          = [ PrefOp | PrefKw ] Ident ;
+PrefOp        = "-" | "!" | "&" | "?" | "+" ;
+PrefKw        = "read" | "const" | "without" | "with" ;      (* contextual: only inside a QueryBody *)
 (* lexing rule (§4.2): inside QueryBody there are NO binary operators; Prefix binds only the
-   following term; a term may start at a line start; one-line bodies separate with ",". *)
+   following term; a term may start at a line start; one-line bodies separate with ",".
+   Keyword prefixes are the draft's aliases (§4.2 table): read/const = "-", without = "!",
+   with = "&". Outside a query body these words are ordinary identifiers. *)
 
 ObjectBody    = "{" { [ "," ] BodyItem } "}" ;              (* §1.3 comma rule *)
 BodyItem      = Ident "=" Expr | Ident | RelationCall | RelationAssign ;

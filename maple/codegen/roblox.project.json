@@ -1,0 +1,10 @@
+{
+  "name": "MapleGoldenRoblox",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Maple": { "$path": "real-output-roblox/maple" },
+      "Vendor": { "$path": "real-output-roblox/vendor" }
+    }
+  }
+}

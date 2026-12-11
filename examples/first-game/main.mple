@@ -1,0 +1,58 @@
+-- Maple example (R1-M8, O-22): a small ECS game for Roblox Studio.
+-- Build:  maple build main.mple -o out
+-- Verify: docs/maple/STUDIO_CHECK.md (owner runs it in Studio).
+-- ==== FILE: schedule.mple (the project's @schedule file) ====
+@schedule
+PreStartup { main }
+Startup { main }
+schedule Heartbeat { Update }
+schedule PreRender { Render }
+
+-- ==== FILE: main.mple (ordinary code file) ====
+@client
+component Position { x: number, y: number, z: number }
+component Velocity { x: number, y: number, z: number }
+component Health: number
+event Damaged { amount: number }
+
+@collection tag KillBrick
+@collection("EnemyNPC") tag Enemy
+@linked component Part: BasePart
+
+on Startup()
+  -- startup hook (D028): seed the arena once, before Update runs.
+  local hero = entity { Position = { x = 0, y = 0, z = 0 }, Velocity = { x = 1, y = 0, z = 0 } }
+  local brute = entity { Position = { x = 5, y = 0, z = 0 }, Velocity = { x = -1, y = 0, z = 0 }, Health = 100, Enemy }
+end
+
+on add Health(e, hp)
+  -- component hook (Q5): the first Health set on an entity.
+  emit Damaged { amount = hp }
+end
+
+observe enter { Health, Enemy }(e, hp)
+  -- observer: a hostile with health entered the arena.
+  print("hostile entered:", e, "hp", hp)
+end
+
+observe leave { Health, Enemy }(e)
+  -- observer: that hostile stopped matching (despawn or Health removed).
+  print("hostile left:", e)
+end
+
+on Update()
+  -- movers: in-place position step (Q9 — no change event fires).
+  for e, pos, vel in query { Position, Velocity } do
+    pos.x += vel.x
+  end
+  -- collection query: entities backed by a tagged KillBrick Part.
+  for e in query { KillBrick } do
+  end
+  -- linked query: entities whose Part Instance is bound (adopt, O-07).
+  for e in query { Part } do
+  end
+end
+
+on Render()
+  -- PreRender phase (Q15, client-only): runs every frame before render.
+end

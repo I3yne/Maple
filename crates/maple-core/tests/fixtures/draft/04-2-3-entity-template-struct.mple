@@ -1,0 +1,6 @@
+struct Slime {
+	Position
+	Velocity
+	Health
+	Hostile
+}

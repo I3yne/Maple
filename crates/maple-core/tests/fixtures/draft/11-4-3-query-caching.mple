@@ -1,0 +1,6 @@
+@cached query movable {
+	Position
+	Velocity
+}
+
+local movableQuery = @cached query { Position, Velocity }

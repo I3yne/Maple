@@ -55,7 +55,7 @@ because `08-exclusivity` alone does not cover pairs-in-queries/valued relations.
 | §7.3 events/buffers (O-08), no plain audiences (O-14b) | `11-events` |
 | §7.4 `signal` (D024) | deferred (feature 10 row) |
 | §8.1 `@linked` lifecycle | `06-instance` (adopt path; full Destroy-lifecycle needs Studio — owner check) |
-| §8.2 `@collection` lookup-or-create (O-07/D010) | `05-collection`, `06-instance` |
+| §8.2 `@collection` lookup-or-create (O-07/D010) + removal semantics (O-18/D034: untag removes the same-name tag comp, destroy despawns) | `05-collection`, `06-instance` |
 | §8.3 `service` statements (D027) | described in CODEGEN_NOTES (no runtime behaviour to assert headless; not a plan feature) |
 | §9 replication (`@replicated`, `net.allow`, `@remote`) | design-only (REPLICATION_DESIGN.md) — **no golden** (no code this round, plan §7 deferred) |
 | §11 multi-world (D020) | negative semantics described in CODEGEN_NOTES; no golden (deferred) |

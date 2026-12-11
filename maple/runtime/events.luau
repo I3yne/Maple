@@ -41,20 +41,22 @@ export type EventStore = typeof(setmetatable({} :: {
 	buffers: { [string]: Buffer },
 }, EventStore))
 
-function EventStore.new()
-	local self = setmetatable({}, EventStore)
-	self.buffers = {}
+function EventStore.new(): EventStore
+	-- Literal init + explicit return type: under the new solver the
+	-- metatable idiom without an annotation degrades to `{}` and every
+	-- call site in generated code then fails. M3 typecheck fix.
+	local self: EventStore = setmetatable({ buffers = {} } :: { buffers: { [string]: Buffer } }, EventStore)
 	return self
 end
 
-function EventStore:declare(name: string)
+function EventStore.declare(self: EventStore, name: string)
 	if self.buffers[name] then
 		error(`event '{name}' is already declared`, 2)
 	end
 	self.buffers[name] = { write = {}, read = {}, nextSeq = 1 }
 end
 
-function EventStore:post(name: string, payload: any)
+function EventStore.post(self: EventStore, name: string, payload: any)
 	local buf = self.buffers[name]
 	if not buf then
 		error(`event '{name}' is not declared`, 2)
@@ -64,7 +66,7 @@ function EventStore:post(name: string, payload: any)
 end
 
 -- Home-schedule rotation (O-08): the old read slot dies, write becomes read.
-function EventStore:rotate(name: string)
+function EventStore.rotate(self: EventStore, name: string)
 	local buf = self.buffers[name]
 	if not buf then
 		error(`event '{name}' is not declared`, 2)
@@ -73,7 +75,7 @@ function EventStore:rotate(name: string)
 	buf.write = {}
 end
 
-function EventStore:reader(name: string, _site: string): Reader
+function EventStore.reader(self: EventStore, name: string, _site: string): Reader
 	local buf = self.buffers[name]
 	if not buf then
 		error(`event '{name}' is not declared`, 2)
@@ -83,7 +85,7 @@ function EventStore:reader(name: string, _site: string): Reader
 	return setmetatable({ store = self, event = name, cursor = buf.nextSeq }, EventStore.Reader)
 end
 
-function EventStore.Reader:iter(): () -> any?
+function EventStore.Reader.iter(self: Reader): () -> any?
 	local store = self.store :: any
 	local event = self.event
 	return function()

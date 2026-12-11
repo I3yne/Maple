@@ -1,0 +1,8 @@
+@remote(client -> server) event AttackRequest { target: EntityId }
+@remote(server -> client) event PlayVfx { pos: Vector3, kind: string }
+
+-- ส่งจาก Server ไป Client (รองรับทั้ง Player เดี่ยว และ table/array ของ Player)
+emit PlayVfx { pos = p, kind = "hit" }                        -- ส่งทุกคน
+emit PlayVfx { pos = p, kind = "hit" } to player              -- ส่งเฉพาะคนเดียว
+emit PlayVfx { pos = p, kind = "hit" } to { player1, player2 } -- ส่งเฉพาะกลุ่ม
+emit PlayVfx { pos = p, kind = "hit" } except attacker        -- ส่งทุกคนยกเว้น attacker

@@ -1,0 +1,2 @@
+Main.resource(GameClock, { elapsed = 0, paused = false })
+local clock = Main.get(GameClock)

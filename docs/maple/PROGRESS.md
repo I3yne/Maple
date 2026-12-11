@@ -1,6 +1,135 @@
 # Maple progress
 
-## Resume point
+## Resume point (Round 1b: make Round 1 reachable — CI, Roblox target, honest reports)
+
+- **Branch:** `arena/d24c9428-maple` (session starts here; O-24: same
+  commits are pushed fast-forward to `round1-compiler` so PR #2 and CI
+  follow the real head; `main` untouched, nothing merged). Head before
+  this step: `d04401c` (Round 1b plan + O-23/O-24 + Cargo.lock update).
+- **Plan:** `docs/maple/ROUND1B_PLAN.md` (read); `ROUND0_INPUTS.md` §10
+  (F-05, O-23, O-24, I-13); `AGENT_WORKFLOW.md` read; rules =
+  ROUND1_PLAN §3 + ROUND0_PLAN §4 where 1b does not change them; report
+  format = `docs/maple/REPORT_FORMAT.md` (I-13).
+- **Current milestone:** NEW FIRST TASK (owner gate-failure fixes) — code
+  complete, final gate run pending the commit:
+  - **D046** tool lookup `MAPLE_LUNE` -> PATH -> `docs/MINT/tools/lune`
+    -> `tools/lune`; missing = loud SKIP unless `MAPLE_REQUIRE_TOOLS=1`
+    (the gate exports it). `crates/maple-core/tests/common/mod.rs` used
+    by `codegen_goldens.rs` + `codegen_behaviour.rs` (hardcoded path
+    gone); `tests/tool_lookup.rs`; `selftest-gate-wiring.sh`;
+    `selftest-line-correspondence.sh` env.sh now guarded.
+  - **D047** gate: `cargo build/test --locked`; `scripts/check-versions.sh`
+    (pins read from `docs/MINT/scripts/setup-tools.sh`; below-pin +
+    setup-tools fallback marker = WARNING, else FAIL); tracked-only
+    post-gate `scripts/check-clean-tree.sh`; `selftest-versions.sh` +
+    `selftest-clean-tree.sh`; `selftest-cargo-gate.sh` mirrors `--locked`.
+  - **Report infra:** `docs/maple/REPORT_FORMAT.md`, `scripts/owner-report.sh`
+    (writes `/tmp/owner_report.txt`), I-13 appended to ROUND0_INPUTS §10;
+    DECISIONS D046+D047 (medium); ROUND_SUMMARY regenerated (47).
+  - **Sandbox toolchain (restricted egress):**
+    `MINT_SANDBOX_OFFLINE=1 bash docs/MINT/scripts/setup-tools.sh` gave
+    cargo/rustc 1.97.0 + lune 0.10.5 + rojo 7.7.0 (all marked fallbacks,
+    setup-tools markers present) and luau-lsp 1.70.1 (built). Maple's
+    committed lock needs 3 crates Mint's bootstrap prunes ->
+    `scripts/vendor-maple-offline.py` (vendored borsh 1.9.0, bytes
+    1.12.2, cfg_aliases 0.2.2 + registry weak-feature lines; asserts
+    `cargo generate-lockfile --offline` == committed lock, byte-for-byte).
+  - **Gate ran once (pre-commit):** all sections green (goldens, runtime,
+    codegen line-correspondence on real output, cargo test 122 passed,
+    round-summary 47 fresh, all 11 selftests PASS); EXIT=1 only from the
+    new clean-tree check seeing these uncommitted fixes (correct
+    behaviour). Wall ~17 s (warm `/tmp/mint-target`).
+- **R1b-M0 DONE (branch + CI hygiene, O-24):** gate fixes committed
+  (`eb56fd3`, `eaaad73`), full gate **EXIT=0** at `eaaad73` (log:
+  `docs/maple/reports/ROUND1B_gate_eaaad73.log`, 122 tests / 0 failing,
+  9 s warm), pushed to `arena/d24c9428-maple` (`c5c67db` incl. the log)
+  and fast-forwarded to `round1-compiler` (`8ff2a23..c5c67db`, PR #2
+  follows the real head). **Real CI at `c5c67db` — 6/6 pass:** Maple
+  gate 50s, Rust ubuntu 13m24s, Rust windows 9m8s, Catalog and
+  extension 10s, Docs site 11m23s, Zed extension 1m53s
+  (run 48791788988). The Rust jobs are green with no Lune installed —
+  D046 skip policy proven in CI.
+- **R1b-M1 DONE (O-23 Roblox target):** full gate **EXIT=0** at
+  `a25e2d1` (log `docs/maple/reports/ROUND1B_gate_a25e2d1.log`: 128
+  tests / 0 failing, 11 selftests PASS, line-correspondence **44
+  goldens** = 22 Lune + 22 Roblox, clean tree, wall 9.5 s warm);
+  log committed `dff9181`, pushed to both branches (ff verified),
+  PR #2 head follows. (CI at `64cc10f` was 6/6 — run 48794352679;
+  CI at `dff9181` = run 48804191105, in_progress at M2 time.)
+  - **D048** `maple build` default = **roblox**: `EmitOptions.target`
+    (struct `Default` stays Lune), `rojo`/`out_dir`/`errors`,
+    `opts.require()` instance chains via new `crates/maple-core/src/rojo.rs`
+    (Mint port, 4 unit tests); Rojo discovery `<input>/default.project.json`
+    or `--rojo`; abort-before-write on unmapped pairs; `--target lune`
+    byte-identical to the old output; `maple init` scaffolds the project
+    file (Vendor = SIBLING of Maple under ReplicatedStorage); default `-o`
+    = `<input dir>/out` (D042).
+  - **D049** Roblox target rewrites the copied runtime/vendor file-path
+    requires at build time (`rewrite_output_requires`); repo sources stay
+    Lune-shaped (D041 unchanged).
+  - **D050** boot opts = side + `collectionService = game:GetService(...)`
+    + every `Registry.register()` export merged in (fixes S6-masked nil
+    CollectionService and `bindTag` O-18 crashes; goldens unaffected).
+  - **D051** rojo lookup in tests: `MAPLE_ROJO` -> PATH ->
+    `docs/MINT/tools/rojo`, D046 skip/fail policy.
+  - **Evidence (plan M1 a/b/c):** (a) `maple/codegen/roblox-harness.lua`
+    + `crates/maple-cli/tests/roblox_target.rs::roblox_target_boots_in_fake_datamodel`
+    — hermetic Rojo project, no-file-path walk, Lune boot: instance
+    requires load `boot-client`, startup observers print `hostile
+    entered`, `on add` emits `Damaged`, one Heartbeat tick via fake
+    RunService (11 checks, exit 0); (b)
+    `example_rojo_project_builds_with_rojo` — default-discovery build +
+    `rojo build` of the committed example project (7.7.0, PASS);
+    (c) roblox output has zero `require(".` — asserted in both tests.
+    Goldens: second emission pass writes `real-output-roblox/maple/`
+    (gitignored) and `line-correspondence-real.lua` checks it —
+    **LINE-CORRESPONDENCE-REAL PASS (44 goldens)** = 22 Lune + 22 Roblox.
+  - **Workspace tests after M1:** 128 passed / 0 failing (was 122).
+  - DECISIONS D048–D051 (51 total); ROUND_SUMMARY regenerated + `--check` OK.
+- **R1b-M2 DONE (example + Studio steps):** `runner.client.luau` now
+  calls `boot.scheduler:runStartup()` after the boot print (the
+  bootstrap step; without it the Studio session would never seed the
+  arena); `docs/maple/STUDIO_CHECK.md` rewritten — S6 (file-path
+  require blocker) removed as fixed by D048/D049, steps renumbered to
+  S1–S6, a "verified without Studio (M1, gate)" column added to the
+  facts table, expected S5 output matches the runner. Rebuild evidence:
+  default-target build + `rojo build` + harness re-run all green.
+- **R1b-M3 DONE (typecheck gate):** `luau-lsp analyze
+  --flag:LuauSolverV2=true --definitions …/globalTypes.d.luau` over the
+  real output of every golden (Lune), the Roblox golden output, and the
+  built example (Roblox + rojo sourcemaps). Result: **0 type errors in
+  generated/runtime code**; 15 allowlisted keys (11 generated
+  `LocalUnused` + 4 vendor). Eleven fix groups (24 colon methods,
+  literal-init constructors, hoisted `table.insert` args, comparator
+  annotations, connect() hoist, `::`-cast nils, `Reader` self-type,
+  annotated lifecycle listener tables, registry `:: any` result, dead
+  jecs imports removed, roblox.project.json `$className`) — all
+  classified in `docs/maple/TYPECHECK.md`. Gate leg:
+  `scripts/selftest-typecheck.sh` (key-set equality vs
+  `docs/maple/typecheck-allowlist.txt`, mutation-proven; D052).
+  **Environment note:** the sandbox was re-cloned mid-milestone; recovery
+  = fetch+reset to `26a3554`, restore the 5 M3 files from `/tmp/m3-backup`,
+  re-run setup-tools.sh, then `scripts/vendor-maple-offline.py` (it
+  vendors borsh/bytes/cfg_aliases — without it `--locked` fails and
+  non-locked cargo prunes Cargo.lock; always `--locked`).
+  `cargo test --workspace --locked` 128/0.
+- **R1b-M4 DONE (generated reading list):** ROUND_SUMMARY reading-list
+  item 6 is now derived from DECISIONS data (`importance: high` OR
+  `changes-syntax: yes`, ascending) by `gen-round-summary.sh` — the old
+  hand list was stale (missed D048–D052); 21 ids now, D053, `--check`
+  still gates it (selftest-round-summary PASS).
+- **R1b-M5 IN PROGRESS (closeout):** OWNER_CHECKS R1-02 replaced by the
+  shorter M2 list (S1–S6, build gate-verified); final gate + report
+  pending. **Next:** final gate at final head (record wall time), write
+  `docs/maple/reports/ROUND1B_REPORT.md` per REPORT_FORMAT (<=60 lines,
+  no offer to continue), push both branches, report real CI per job of
+  the final head (O-24).
+  closeout + `ROUND1B_REPORT.md` (REPORT_FORMAT, <= 60 lines, no offer
+  to continue). Push every milestone to both branches; CI per job of
+  the final head (O-24).
+- **Owner may type "continue" at any point; resume from this block.**
+
+### Round 0b history (previous round, complete)
 
 **Round 0b COMPLETE: B0 ✓ B1 ✓ B2 ✓ B3a–e ✓ B4 ✓ B5 ✓ B6 ✓ B7 ✓** (all
 committed+pushed). Full gate **GATE EXIT=0** in `/tmp/gate.log` — run *without*

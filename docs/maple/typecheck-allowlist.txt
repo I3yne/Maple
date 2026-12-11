@@ -1,0 +1,15 @@
+GOLDEN/06-instance.luau: LocalUnused: Variable 'Part' is never used; prefix with '_' to silence
+GOLDEN/06-instance.luau: LocalUnused: Variable 'Y' is never used; prefix with '_' to silence
+GOLDEN/08-exclusivity.luau: LocalUnused: Variable 'Child' is never used; prefix with '_' to silence
+GOLDEN/13-registry.luau: LocalUnused: Variable 'GameClock' is never used; prefix with '_' to silence
+GOLDEN/13-registry.luau: LocalUnused: Variable 'Health' is never used; prefix with '_' to silence
+GOLDEN/13-registry.luau: LocalUnused: Variable 'Hostile' is never used; prefix with '_' to silence
+GOLDEN/14-entity.luau: LocalUnused: Variable 'hostile' is never used; prefix with '_' to silence
+GOLDEN/14-entity.luau: LocalUnused: Variable 'p' is never used; prefix with '_' to silence
+GOLDEN/16-query-ops.luau: LocalUnused: Variable 'shield' is never used; prefix with '_' to silence
+GOLDEN/17-rewrites.luau: LocalUnused: Variable 'Frozen' is never used; prefix with '_' to silence
+GOLDEN/19-observe.luau: LocalUnused: Variable 'hp' is never used; prefix with '_' to silence
+VENDOR/jecs/src/jecs.luau: FunctionUnused: Function 'ECS_ENTITY_T_HI' is never used; prefix with '_' to silence
+VENDOR/jecs/src/jecs.luau: TypeError: Cannot call a value of type *error-type* in union:
+VENDOR/jecs/src/jecs.luau: TypeError: Expected this to be 'nil', but got 'number'
+VENDOR/signalplus/source/init.luau: TypeError: Type parameter list is required

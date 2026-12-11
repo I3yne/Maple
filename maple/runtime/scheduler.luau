@@ -63,21 +63,37 @@ export type Scheduler = typeof(setmetatable({} :: {
 
 local function sortHandlers(list: { Handler })
 	-- D009: reproducible order, promised nowhere (O-05).
-	table.sort(list, function(a, b)
+	table.sort(list, function(a: Handler, b: Handler)
 		return a.orderKey < b.orderKey
 	end)
 end
 
 function Scheduler.new(opts: { runService: any, side: Side, onTickEnd: ((string) -> ())? }): Scheduler
-	local self = setmetatable({}, Scheduler)
-	self.runService = opts.runService
-	self.side = opts.side
-	self.events = {}
-	self.startupOrder = {}
-	self.startupHandlers = {}
-	self.startupDone = false
-	self.connections = nil
-	self.onTickEnd = opts.onTickEnd
+	-- One literal (no `connections = nil`: under the new solver an
+	-- explicit nil assignment types the field `nil`, which is not the
+	-- declared `{ RBXScriptConnection }?`). M3 typecheck fix.
+	local self: Scheduler = setmetatable(
+		{
+			runService = opts.runService,
+			side = opts.side,
+			events = {},
+			startupOrder = {},
+			startupHandlers = {},
+			startupDone = false,
+			connections = nil,
+			onTickEnd = opts.onTickEnd,
+		} :: {
+			runService: any,
+			side: Side,
+			events: { [string]: State },
+			startupOrder: { string },
+			startupHandlers: { [string]: { Handler } },
+			startupDone: boolean,
+			connections: { RBXScriptConnection }?,
+			onTickEnd: ((eventName: string) -> ())?,
+		},
+		Scheduler
+	)
 	return self
 end
 
@@ -89,7 +105,7 @@ function Scheduler.isUnusable(eventName: string): boolean
 	return UNUSABLE_EVENTS[eventName] == true
 end
 
-function Scheduler:declareEvent(eventName: string, phases: { string })
+function Scheduler.declareEvent(self: Scheduler, eventName: string, phases: { string })
 	if UNUSABLE_EVENTS[eventName] then
 		error(`event '{eventName}' is not usable as a schedule target`, 2)
 	end
@@ -124,13 +140,13 @@ function Scheduler:declareEvent(eventName: string, phases: { string })
 	}
 end
 
-function Scheduler:declareStartup(phases: { string })
+function Scheduler.declareStartup(self: Scheduler, phases: { string })
 	for _, p in phases do
 		table.insert(self.startupOrder, p)
 	end
 end
 
-function Scheduler:register(phase: string, orderKey: string, fn: (...any) -> ())
+function Scheduler.register(self: Scheduler, phase: string, orderKey: string, fn: (...any) -> ())
 	-- find the event that owns this phase
 	local owner: State? = nil
 	for _, state in self.events do
@@ -155,7 +171,7 @@ function Scheduler:register(phase: string, orderKey: string, fn: (...any) -> ())
 	sortHandlers(list)
 end
 
-function Scheduler:registerStartup(phase: string, orderKey: string, fn: (...any) -> ())
+function Scheduler.registerStartup(self: Scheduler, phase: string, orderKey: string, fn: (...any) -> ())
 	if not table.find(self.startupOrder, phase) then
 		error(`'{phase}' is not a declared startup phase`, 2)
 	end
@@ -168,22 +184,22 @@ function Scheduler:registerStartup(phase: string, orderKey: string, fn: (...any)
 	sortHandlers(list)
 end
 
-function Scheduler:disable(phase: string)
+function Scheduler.disable(self: Scheduler, phase: string)
 	local state = self:stateOf(phase)
 	state.disabled[phase] = true
 end
 
-function Scheduler:enable(phase: string)
+function Scheduler.enable(self: Scheduler, phase: string)
 	local state = self:stateOf(phase)
 	state.disabled[phase] = nil
 end
 
-function Scheduler:setFixed(phase: string, step: number, maxSteps: number)
+function Scheduler.setFixed(self: Scheduler, phase: string, step: number, maxSteps: number)
 	local state = self:stateOf(phase)
 	state.fixed = { step = step, maxSteps = maxSteps, acc = 0 }
 end
 
-function Scheduler:stateOf(phase: string): State
+function Scheduler.stateOf(self: Scheduler, phase: string): State
 	for _, state in self.events do
 		for _, p in state.phaseOrder do
 			if p == phase then
@@ -196,21 +212,25 @@ end
 
 -- One connection per event (Q15a shape). Handlers receive the event's
 -- arguments unchanged (Q15b parameter lists).
-function Scheduler:connect()
+function Scheduler.connect(self: Scheduler)
 	if self.connections then
 		return
 	end
-	self.connections = {}
+	-- Local first: the new solver does not narrow `self.connections`
+	-- across statements, so inserting through the optional property
+	-- fails. M3 typecheck fix.
+	local connections: { RBXScriptConnection } = {}
+	self.connections = connections
 	for eventName, state in self.events do
 		local connection = self.runService:Connect(eventName, function(...)
 			self:tick(eventName, ...)
 		end)
-		table.insert(self.connections, connection)
+		table.insert(connections, connection)
 		state.disabled = state.disabled -- keep
 	end
 end
 
-function Scheduler:disconnect()
+function Scheduler.disconnect(self: Scheduler)
 	for _, c in self.connections or {} do
 		if typeof(c) == "table" and c.Disconnect then
 			c:Disconnect()
@@ -219,7 +239,7 @@ function Scheduler:disconnect()
 	self.connections = nil
 end
 
-function Scheduler:tick(eventName: string, ...: any)
+function Scheduler.tick(self: Scheduler, eventName: string, ...: any)
 	local state = self.events[eventName]
 	if not state then
 		return
@@ -229,7 +249,7 @@ function Scheduler:tick(eventName: string, ...: any)
 		if not state.disabled[phase] then
 			local handlers = state.handlers[phase]
 			if handlers then
-				local fixed = state.fixed
+				local fixed: { step: number, maxSteps: number, acc: number }? = state.fixed
 				if fixed and phase == self:fixedPhaseOf(state) then
 					fixed.acc += (varargs[1] :: number?) or 0
 					local steps = 0
@@ -266,7 +286,7 @@ end
 
 -- Fixed timestep applies to every phase of the event when set via setFixed on
 -- that event's state; the helper keeps tick() readable.
-function Scheduler:fixedPhaseOf(state: State): string?
+function Scheduler.fixedPhaseOf(self: Scheduler, state: State): string?
 	-- the fixed config lives on the state; the first phase of the state uses it
 	-- (the compiler emits one setFixed per event, applied to all its phases)
 	if state.fixed then
@@ -275,7 +295,7 @@ function Scheduler:fixedPhaseOf(state: State): string?
 	return nil
 end
 
-function Scheduler:runStartup()
+function Scheduler.runStartup(self: Scheduler)
 	if self.startupDone then
 		return
 	end

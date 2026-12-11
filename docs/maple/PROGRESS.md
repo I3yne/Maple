@@ -94,8 +94,27 @@
   S1–S6, a "verified without Studio (M1, gate)" column added to the
   facts table, expected S5 output matches the runner. Rebuild evidence:
   default-target build + `rojo build` + harness re-run all green.
-- **Next:** R1b-M3 `luau-lsp analyze` on real output (TYPECHECK.md,
-  zero-new-findings gate check) -> M4 generated reading list -> M5
+- **R1b-M3 DONE (typecheck gate):** `luau-lsp analyze
+  --flag:LuauSolverV2=true --definitions …/globalTypes.d.luau` over the
+  real output of every golden (Lune), the Roblox golden output, and the
+  built example (Roblox + rojo sourcemaps). Result: **0 type errors in
+  generated/runtime code**; 15 allowlisted keys (11 generated
+  `LocalUnused` + 4 vendor). Eleven fix groups (24 colon methods,
+  literal-init constructors, hoisted `table.insert` args, comparator
+  annotations, connect() hoist, `::`-cast nils, `Reader` self-type,
+  annotated lifecycle listener tables, registry `:: any` result, dead
+  jecs imports removed, roblox.project.json `$className`) — all
+  classified in `docs/maple/TYPECHECK.md`. Gate leg:
+  `scripts/selftest-typecheck.sh` (key-set equality vs
+  `docs/maple/typecheck-allowlist.txt`, mutation-proven; D052).
+  **Environment note:** the sandbox was re-cloned mid-milestone; recovery
+  = fetch+reset to `26a3554`, restore the 5 M3 files from `/tmp/m3-backup`,
+  re-run setup-tools.sh, then `scripts/vendor-maple-offline.py` (it
+  vendors borsh/bytes/cfg_aliases — without it `--locked` fails and
+  non-locked cargo prunes Cargo.lock; always `--locked`).
+  `cargo test --workspace --locked` 128/0.
+- **Next:** R1b-M3 commit + push both branches + full gate evidence, then
+  M4 generated reading list -> M5
   closeout + `ROUND1B_REPORT.md` (REPORT_FORMAT, <= 60 lines, no offer
   to continue). Push every milestone to both branches; CI per job of
   the final head (O-24).

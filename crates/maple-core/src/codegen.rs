@@ -270,7 +270,7 @@ pub fn emit_registry_module(tree: &ProjectTree, opts: &EmitOptions) -> String {
     out.push_str("function Registry.register()\n");
     // Worlds, source order; default marked (D039 file kinds).
     out.push_str("\t-- @world file: worlds first (source order), default marked\n");
-    out.push_str("\tlocal worlds = {\n");
+    out.push_str("\tlocal worlds: { [string]: any } = {\n");
     let mut default_world: Option<String> = None;
     for w in &tree.worlds {
         out.push_str(&format!(
@@ -320,7 +320,7 @@ pub fn emit_registry_module(tree: &ProjectTree, opts: &EmitOptions) -> String {
             }
         }
     }
-    out.push_str("\treturn {\n");
+    out.push_str("\treturn ({\n");
     out.push_str("\t\tworlds = worlds,\n");
     if let Some(d) = &default_world {
         out.push_str(&format!("\t\tdefaultWorld = \"{d}\",\n"));
@@ -328,7 +328,7 @@ pub fn emit_registry_module(tree: &ProjectTree, opts: &EmitOptions) -> String {
     for name in &seen {
         out.push_str(&format!("\t\t{name} = {name},\n"));
     }
-    out.push_str("\t}\n");
+    out.push_str("\t} :: any)\n");
     out.push_str("end\n\n");
     out.push_str("return Registry\n");
     out
@@ -1523,9 +1523,15 @@ fn prelude_groups(
         ));
     }
 
-    // Lifecycle listener tables (D022 scope).
+    // Lifecycle listener tables (D022 scope). The element type is
+    // annotated (R1b-M3): without it the new solver unifies the table
+    // with the `fn(entity)` loop's `...unknown` return pack and the
+    // `table.insert` callback fails (`luau-lsp --flag:LuauSolverV2=true`).
     if f.lifecycle_construct || f.lifecycle_destroy {
-        groups.push("local constructListeners, destroyListeners = {}, {}".to_string());
+        groups.push(
+            "local constructListeners: { (any) -> () }, destroyListeners: { (any) -> () } = {}, {}"
+                .to_string(),
+        );
     }
 
     // Collection/linked binding bootstrap.

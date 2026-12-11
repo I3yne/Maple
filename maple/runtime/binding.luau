@@ -19,8 +19,6 @@
 -- Tested against a FAKE CollectionService (hand-made fixture); real Roblox
 -- behaviour is an owner check (R1-02), not verified here.
 
-local jecs = require("../../vendor/jecs/src/jecs")
-
 local Binding = {}
 Binding.__index = Binding
 
@@ -45,20 +43,34 @@ local function instanceRef(world: any): any
 end
 
 function Binding.new(world: any, collectionService: any, opts: { onEntity: ((inst: any) -> number)? }?): Binding
-	local self = setmetatable({}, Binding)
-	self.world = world
-	self.collectionService = collectionService
-	self.byInstance = {}
-	self.onEntity = opts and opts.onEntity or nil
-	self._tagConnections = {}
-	self._tagComponents = {}
-	self._destroyWired = {}
+	-- Literal init with an explicit cast (M3 typecheck fix): same
+	-- new-solver reason as Observer.new/Scheduler.new.
+	local self: Binding = setmetatable(
+		{
+			world = world,
+			collectionService = collectionService,
+			byInstance = {},
+			onEntity = opts and opts.onEntity or nil,
+			_tagConnections = {},
+			_tagComponents = {},
+			_destroyWired = {},
+		} :: {
+			world: any,
+			collectionService: any,
+			byInstance: { [any]: number },
+			onEntity: ((inst: any) -> number)?,
+			_tagConnections: { [any]: any },
+			_tagComponents: { [any]: any },
+			_destroyWired: { [any]: boolean },
+		},
+		Binding
+	)
 	instanceRef(world)
 	return self
 end
 
 -- Reverse index: entity holding InstanceRef for this instance, if any.
-function Binding:find(inst: any): number?
+function Binding.find(self: Binding, inst: any): number?
 	local existing = self.byInstance[inst]
 	if existing and self.world:contains(existing) then
 		return existing
@@ -67,7 +79,7 @@ function Binding:find(inst: any): number?
 end
 
 -- The O-07 lookup-or-create rule.
-function Binding:entityFor(inst: any, _tag: string): number
+function Binding.entityFor(self: Binding, inst: any, _tag: string): number
 	local found = self:find(inst)
 	if found then
 		return found
@@ -85,7 +97,7 @@ function Binding:entityFor(inst: any, _tag: string): number
 end
 
 -- Register an entity that already holds the Instance (pre-existing mapping).
-function Binding:adopt(inst: any, e: number)
+function Binding.adopt(self: Binding, inst: any, e: number)
 	self.world:set(e, instanceRef(self.world), inst)
 	self.byInstance[inst] = e
 	self:_wireDestroy(inst)
@@ -94,7 +106,7 @@ end
 -- D034: despawn the bound entity when the Instance itself is destroyed.
 -- Connected once per instance; order vs the removed signal does not matter
 -- (both callbacks tolerate either order).
-function Binding:_wireDestroy(inst: any)
+function Binding._wireDestroy(self: Binding, inst: any)
 	if self._destroyWired[inst] then
 		return
 	end
@@ -111,7 +123,7 @@ end
 -- O-18: genuine untag => remove the Maple tag component; the entity survives
 -- (it still holds InstanceRef; re-tagging reuses it — lookup-or-create, O-07).
 -- `comp` is the Maple tag component `bindTag` was given for this Roblox tag.
-function Binding:untag(inst: any, comp: any)
+function Binding.untag(self: Binding, inst: any, comp: any)
 	local e = self:find(inst)
 	if e and comp then
 		self.world:remove(e, comp)
@@ -121,7 +133,7 @@ end
 -- Wire a tag: for every currently-tagged Instance, entityFor(...); future
 -- adds call entityFor; future removes apply the O-18 policy. `comp` is the
 -- Maple tag component generated for this @collection tag (same name; D034).
-function Binding:bindTag(tag: string, comp: any)
+function Binding.bindTag(self: Binding, tag: string, comp: any)
 	assert(comp ~= nil, "bindTag: the Maple tag component is required (O-18)")
 	local cs = self.collectionService
 	self._tagComponents[tag] = comp

@@ -91,11 +91,13 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(files[6].1, signalplus);
-        // The runtime's own jecs require must resolve from `maple/runtime/`
-        // inside the output (two levels up = output root); Signal.luau's
-        // SignalPlus require follows the same shape (D044).
-        let binding = String::from_utf8(files[2].1.clone()).unwrap();
-        assert!(binding.contains("require(\"../../vendor/jecs/src/jecs\")"));
+        // Signal.luau's SignalPlus require must resolve from
+        // `maple/runtime/` inside the output (two levels up = output
+        // root, D044). The runtime's former binding/observer jecs
+        // requires were removed in R1b-M3: `luau-lsp analyze` flagged
+        // them ImportUnused (the modules take the world as a parameter),
+        // and the generated gen/registry/boots still require jecs
+        // themselves — the vendored bytes above are what they resolve to.
         let signal = String::from_utf8(files[4].1.clone()).unwrap();
         assert!(signal.contains("require(\"../../vendor/signalplus/source\")"));
     }

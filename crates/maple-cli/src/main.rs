@@ -11,6 +11,7 @@ mod check;
 mod explain;
 mod init;
 mod map;
+mod watch;
 
 use maple_core::codegen::BuildTarget;
 use std::path::{Path, PathBuf};
@@ -28,6 +29,7 @@ Commands:
                                   via luau-lsp with Q13 source mapping
   init [dir]                      scaffold main.mple (default: .)
   map <gen.luau.map.json> <line>  print the generated -> source mapping
+  watch [dir]                     watch and rebuild on file changes (default: .)
   explain <code>                  explain a MAPLE#### diagnostic (R1-M3)
 
 Options:
@@ -157,6 +159,41 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             };
             finish(map::run(&PathBuf::from(map_path), line))
+        }
+        Some("watch") => {
+            let dir = args.next().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+            let mut target = BuildTarget::Roblox;
+            let rest: Vec<String> = args.collect();
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--target" => {
+                        i += 1;
+                        let Some(value) = rest.get(i) else {
+                            eprintln!("maple: --target needs roblox|lune");
+                            return ExitCode::from(2);
+                        };
+                        target = match value.as_str() {
+                            "roblox" => BuildTarget::Roblox,
+                            "lune" => BuildTarget::Lune,
+                            other => {
+                                eprintln!("maple: unknown target `{other}` (roblox|lune)");
+                                return ExitCode::from(2);
+                            }
+                        };
+                    }
+                    flag if flag.starts_with('-') => {
+                        eprintln!("maple: unknown flag `{flag}` (try `maple --help`)");
+                        return ExitCode::from(2);
+                    }
+                    _ => {
+                        eprintln!("maple watch: unexpected argument `{}`", rest[i]);
+                        return ExitCode::from(2);
+                    }
+                }
+                i += 1;
+            }
+            finish(watch::run(&dir, target))
         }
         Some(other) => {
             eprintln!("maple: unknown command `{other}` (try `maple --help`)");

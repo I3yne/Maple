@@ -8,6 +8,7 @@ description = "The `maple` command-line tool (build, check, init, map, explain, 
 [dependencies]
 maple-core.workspace = true
 serde_json.workspace = true
+notify = { version = "=6.1.1", default-features = true }
 
 [[bin]]
 name = "maple"

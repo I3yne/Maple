@@ -1,17 +1,11 @@
 # Maple progress
 
-## Resume point (Round 1b: make Round 1 reachable — CI, Roblox target, honest reports)
+## Resume point (Round 2: finish the compiler and add the LSP)
 
-- **Branch:** `arena/d24c9428-maple` (session starts here; O-24: same
-  commits are pushed fast-forward to `round1-compiler` so PR #2 and CI
-  follow the real head; `main` untouched, nothing merged). Head before
-  this step: `d04401c` (Round 1b plan + O-23/O-24 + Cargo.lock update).
-- **Plan:** `docs/maple/ROUND1B_PLAN.md` (read); `ROUND0_INPUTS.md` §10
-  (F-05, O-23, O-24, I-13); `AGENT_WORKFLOW.md` read; rules =
-  ROUND1_PLAN §3 + ROUND0_PLAN §4 where 1b does not change them; report
-  format = `docs/maple/REPORT_FORMAT.md` (I-13).
-- **Current milestone:** NEW FIRST TASK (owner gate-failure fixes) — code
-  complete, final gate run pending the commit:
+- **Branch:** `claude-main` (Round 2 work branch).
+- **Plan:** `docs/maple/ROUND2_PLAN.md`.
+- **Current milestone:** R2-M0 Start.
+  - **Environment:** Linux Labe-Cachy 7.3.7-2-cachyos, 3.8Gi RAM. Limiting parallel jobs to 2 (`cargo build -j2`). Network/GitHub active.
   - **D046** tool lookup `MAPLE_LUNE` -> PATH -> `docs/MINT/tools/lune`
     -> `tools/lune`; missing = loud SKIP unless `MAPLE_REQUIRE_TOOLS=1`
     (the gate exports it). `crates/maple-core/tests/common/mod.rs` used

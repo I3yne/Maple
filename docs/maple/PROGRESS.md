@@ -7,6 +7,7 @@
 - **Current milestone:** R2-M1 Completeness audit and closing gaps.
   - **Environment:** Linux Labe-Cachy 7.3.7-2-cachyos, 3.8Gi RAM. Limiting parallel jobs to 2 (`cargo build -j2`). Network/GitHub active.
   - **R2-M0 DONE:** gate EXIT=0, draft PR open (or CI runs on push), PROGRESS updated, pushed.
+  - **R2-M1 DONE:** `docs/maple/COMPLETENESS.md` written (all SPEC constructs + MAPLE#### diagnostics audited with P/A/C/B/L verdicts, gaps listed, deferred items marked O-28).
 
   - **D046** tool lookup `MAPLE_LUNE` -> PATH -> `docs/MINT/tools/lune`
     -> `tools/lune`; missing = loud SKIP unless `MAPLE_REQUIRE_TOOLS=1`

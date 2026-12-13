@@ -10,6 +10,7 @@ pub mod analyze;
 pub mod codegen;
 pub mod ast;
 pub mod catalog;
+pub mod config;
 pub mod diagnostics;
 pub mod invariant;
 pub mod lexer;
